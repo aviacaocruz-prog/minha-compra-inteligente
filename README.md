@@ -7,7 +7,7 @@ Aplicativo web instalável (PWA) para controlar compras de supermercado, sacolã
 | Etapa | Conteúdo | Situação |
 |---|---|---|
 | 1. Fundação | Cadastro, login, recuperação de senha, famílias com convite, menu Início/Despensa/Compras/Ofertas/Perfil, PWA | Pronta |
-| 2. Núcleo usável | Despensa, lista inteligente, modo compras, painel com números reais | A fazer |
+| 2. Núcleo usável | Despensa, lista inteligente, modo compras, painel com números reais | Pronta |
 | 3. Preços reais | NFC-e (QR Code), código de barras, comparador e histórico de preços, financeiro | A fazer |
 | 4. IA e lançamento | Encartes com IA, cardápios, notificações, backup, LGPD, publicação | A fazer |
 
