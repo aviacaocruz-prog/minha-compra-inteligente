@@ -17,6 +17,10 @@
         @isset($footer)
             <div class="mt-6 text-center text-sm text-slate-600">{{ $footer }}</div>
         @endisset
+        <p class="mt-8 text-center text-xs text-slate-500">
+            <a href="{{ route('termos') }}" class="hover:underline">Termos de uso</a> ·
+            <a href="{{ route('privacidade') }}" class="hover:underline">Privacidade</a>
+        </p>
     </main>
 </body>
 </html>

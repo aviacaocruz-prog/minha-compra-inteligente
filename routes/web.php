@@ -4,8 +4,12 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DataExportController;
 use App\Http\Controllers\FamilyController;
 use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\FoodController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OfferController;
 use App\Http\Controllers\PriceController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
@@ -30,6 +34,8 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::get('/offline', fn () => view('offline'))->name('offline');
+Route::view('/termos', 'legal.terms')->name('termos');
+Route::view('/privacidade', 'legal.privacy')->name('privacidade');
 
 Route::middleware('auth')->group(function () {
     Route::post('/sair', [LoginController::class, 'destroy'])->name('logout');
@@ -68,6 +74,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/compras/financeiro', FinanceController::class)->name('compras.financeiro');
         Route::get('/compras/cupom', [ReceiptController::class, 'create'])->name('compras.cupom');
         Route::post('/compras/cupom/ler', [ReceiptController::class, 'read'])->middleware('throttle:20,1')->name('compras.cupom.ler');
+        Route::post('/compras/cupom/foto', [ReceiptController::class, 'photo'])->middleware('throttle:ia')->name('compras.cupom.foto');
         Route::post('/compras/cupom/manual', [ReceiptController::class, 'manual'])->name('compras.cupom.manual');
         Route::get('/compras/cupom/revisar', [ReceiptController::class, 'review'])->name('compras.cupom.revisar');
         Route::post('/compras/cupom/salvar', [ReceiptController::class, 'store'])->name('compras.cupom.salvar');
@@ -86,7 +93,34 @@ Route::middleware('auth')->group(function () {
             Route::post('/compras/listas/{list}/finalizar', [ShoppingListController::class, 'finish'])->name('compras.listas.finalizar');
         });
 
-        Route::view('/ofertas', 'sections.offers')->name('ofertas');
+        // Ofertas: encartes e promoções comparados com o histórico da família
+        Route::get('/ofertas', [OfferController::class, 'index'])->name('ofertas');
+        Route::get('/ofertas/nova', [OfferController::class, 'create'])->name('ofertas.nova');
+        Route::post('/ofertas', [OfferController::class, 'store'])->name('ofertas.store');
+        Route::post('/ofertas/encarte', [OfferController::class, 'import'])->middleware('throttle:ia')->name('ofertas.encarte');
+        Route::get('/ofertas/encarte/revisar', [OfferController::class, 'review'])->name('ofertas.encarte.revisar');
+        Route::post('/ofertas/encarte/salvar', [OfferController::class, 'storeImported'])->name('ofertas.encarte.salvar');
+        Route::post('/ofertas/encarte/descartar', [OfferController::class, 'discard'])->name('ofertas.encarte.descartar');
+        Route::patch('/ofertas/{offer}', [OfferController::class, 'update'])->name('ofertas.update');
+        Route::delete('/ofertas/{offer}', [OfferController::class, 'destroy'])->name('ofertas.destroy');
+        Route::post('/ofertas/{offer}/lista', [OfferController::class, 'addToList'])->name('ofertas.lista');
+
+        // Alimentação: receitas e congelados
+        Route::get('/despensa/alimentacao', [FoodController::class, 'index'])->name('despensa.alimentacao');
+        Route::post('/despensa/alimentacao/sugerir', [FoodController::class, 'suggest'])->middleware('throttle:ia')->name('despensa.alimentacao.sugerir');
+        Route::post('/despensa/receitas', [FoodController::class, 'store'])->name('despensa.receitas.store');
+        Route::get('/despensa/receitas/{recipe}', [FoodController::class, 'show'])->name('despensa.receitas.show');
+        Route::delete('/despensa/receitas/{recipe}', [FoodController::class, 'destroy'])->name('despensa.receitas.destroy');
+        Route::post('/despensa/receitas/{recipe}/lista', [FoodController::class, 'addMissingToList'])->name('despensa.receitas.lista');
+
+        // Avisos dentro do app
+        Route::get('/avisos', [NotificationController::class, 'index'])->name('avisos');
+        Route::post('/avisos/lidos', [NotificationController::class, 'markAllRead'])->name('avisos.lidos');
+        Route::get('/avisos/{id}', [NotificationController::class, 'open'])->name('avisos.abrir');
+
+        // Backup e dados pessoais (LGPD)
+        Route::get('/perfil/backup', [DataExportController::class, 'backup'])->middleware('throttle:10,1')->name('perfil.backup');
+        Route::get('/perfil/compras.csv', [DataExportController::class, 'purchasesCsv'])->middleware('throttle:10,1')->name('perfil.compras.csv');
 
         Route::get('/perfil', [ProfileController::class, 'show'])->name('perfil');
         Route::patch('/perfil', [ProfileController::class, 'update'])->name('perfil.update');

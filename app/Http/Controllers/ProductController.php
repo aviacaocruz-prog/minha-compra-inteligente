@@ -184,6 +184,7 @@ class ProductController extends Controller
             'package_unit' => ['nullable', Rule::in(array_keys(Product::PACKAGE_UNITS))],
             'barcode' => ['nullable', 'string', 'max:32', 'regex:/^[0-9]{6,14}$/'],
             'expires_at' => ['nullable', 'date'],
+            'frozen_at' => ['nullable', 'date', 'before_or_equal:today'],
             'last_price' => ['nullable', 'string', 'max:16', 'regex:/^\s*(R\$)?\s*\d{1,3}(\.?\d{3})*([.,]\d{1,2})?\s*$/'],
             'store_name' => ['nullable', 'string', 'max:80'],
             'photo' => ['nullable', 'image', 'max:5120'],
@@ -204,6 +205,7 @@ class ProductController extends Controller
             'min_quantity' => 'o estoque mínimo',
             'barcode' => 'o código de barras',
             'expires_at' => 'a validade',
+            'frozen_at' => 'a data de congelamento',
             'last_price' => 'o preço',
             'photo' => 'a foto',
         ]);
@@ -219,6 +221,7 @@ class ProductController extends Controller
             'package_unit' => ($data['package_size'] ?? '') !== '' ? ($data['package_unit'] ?? null) : null,
             'barcode' => $data['barcode'] ?? null,
             'expires_at' => $data['expires_at'] ?? null,
+            'frozen_at' => $data['frozen_at'] ?? null,
             'notes' => $data['notes'] ?? null,
         ];
 

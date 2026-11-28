@@ -114,6 +114,21 @@
             </form>
         </section>
 
+        {{-- Backup e privacidade --}}
+        <section class="cartao lg:col-span-2" aria-labelledby="titulo-backup">
+            <h2 id="titulo-backup" class="flex items-center gap-2 font-semibold text-slate-900"><x-icon name="escudo" class="size-5 text-marca-600" /> Backup e privacidade</h2>
+            <p class="mt-1 text-sm text-slate-600">Baixe uma cópia de tudo o que foi registrado em {{ $family->name }}. Guarde em um lugar seguro: o arquivo tem seus dados de compras.</p>
+            <div class="mt-4 flex flex-wrap gap-3">
+                <a href="{{ route('perfil.backup') }}" class="botao-secundario"><x-icon name="baixar" class="size-4" /> Backup completo (JSON)</a>
+                <a href="{{ route('perfil.compras.csv') }}" class="botao-secundario"><x-icon name="baixar" class="size-4" /> Compras para planilha (CSV)</a>
+            </div>
+            <p class="mt-4 text-sm text-slate-600">
+                Leia os <a href="{{ route('termos') }}" class="font-medium text-marca-700 underline">termos de uso</a>
+                e a <a href="{{ route('privacidade') }}" class="font-medium text-marca-700 underline">política de privacidade</a>.
+                @if ($user->terms_accepted_at) Você aceitou em {{ $user->terms_accepted_at->format('d/m/Y') }}. @endif
+            </p>
+        </section>
+
         {{-- Conta --}}
         <section class="cartao lg:col-span-2" aria-labelledby="titulo-conta">
             <h2 id="titulo-conta" class="font-semibold text-slate-900">Conta</h2>

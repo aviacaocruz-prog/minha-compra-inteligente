@@ -141,7 +141,22 @@
             @endif
         </div>
         <div class="cartao">
-            <x-empty icon="ofertas" title="Ofertas" text="Promoções importadas de encartes, comparadas com o que você já pagou. Chegam em uma próxima etapa." />
+            @if ($goodOffers->isEmpty())
+                <x-empty icon="ofertas" title="Ofertas" :text="$offerCount ? $offerCount.' em vigor, nenhuma abaixo do que você costuma pagar.' : 'Importe encartes ou cadastre promoções e o app compara com o que você já pagou.'">
+                    <a href="{{ route($offerCount ? 'ofertas' : 'ofertas.nova') }}" class="mt-2 inline-block text-sm font-semibold text-marca-700 hover:underline">{{ $offerCount ? 'Ver ofertas' : 'Adicionar ofertas' }}</a>
+                </x-empty>
+            @else
+                <h2 class="flex items-center gap-2 font-semibold text-slate-900"><x-icon name="ofertas" class="size-5 text-marca-600" /> Ofertas que valem a pena</h2>
+                <ul class="mt-2 divide-y divide-slate-100 text-sm">
+                    @foreach ($goodOffers as $o)
+                        <li class="flex justify-between gap-2 py-2">
+                            <span class="min-w-0"><span class="block truncate">{{ $o->name }}</span><span class="block truncate text-xs text-slate-500">{{ $o->store?->name }}</span></span>
+                            <span class="shrink-0 text-right"><span class="block font-semibold tabular-nums">{{ brl($o->price) }}</span>@if ($offerVerdicts[$o->id]['pct'])<span class="block text-xs text-marca-700">{{ number_format($offerVerdicts[$o->id]['pct'], 0, ',', '.') }}% abaixo</span>@endif</span>
+                        </li>
+                    @endforeach
+                </ul>
+                <a href="{{ route('ofertas', ['filtro' => 'vantajosas']) }}" class="mt-2 inline-block text-sm font-semibold text-marca-700 hover:underline">Ver {{ $goodOfferCount }} {{ $goodOfferCount === 1 ? 'oferta' : 'ofertas' }}</a>
+            @endif
         </div>
     </section>
 </x-layouts.app>

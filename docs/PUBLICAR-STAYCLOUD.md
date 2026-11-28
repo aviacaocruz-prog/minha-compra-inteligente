@@ -85,7 +85,7 @@ Em **Cron Jobs**, crie uma tarefa a cada minuto:
 * * * * * cd /home/USUARIO/minha-compra-inteligente && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-Ainda não há tarefas agendadas na etapa 1; elas chegam com os alertas de vencimento e as notificações.
+Todo dia às 8h (horário de Brasília) o app gera os avisos de produtos vencendo e de estoque baixo (`php artisan avisos:diarios`). Sem o cron, os avisos de promoção continuam funcionando, mas os de vencimento e estoque não.
 
 ## 7. Atualizações
 
@@ -101,3 +101,13 @@ A cada nova versão: atualize o código (puxar do GitHub no painel), depois rode
 
 - A leitura de código de barras e de QR Code usa a câmera do celular e só funciona com o site em `https://`.
 - Para ler a NFC-e, o servidor consulta os sites `.gov.br` das Secretarias da Fazenda. Se a hospedagem bloquear conexões de saída, a leitura avisa o erro e o usuário pode lançar os itens à mão.
+
+## Inteligência artificial e privacidade (etapa 4)
+
+1. Crie uma conta em https://platform.claude.com, adicione créditos e gere uma chave de API.
+2. No `.env` do servidor, preencha `ANTHROPIC_API_KEY=` com a chave e rode `php artisan config:cache`.
+3. Preencha também `APP_RESPONSAVEL` (seu nome ou empresa) e `APP_CONTATO` (e-mail para assuntos de privacidade). Eles aparecem em `/termos` e `/privacidade`.
+4. Leituras de foto podem levar até um minuto. Se a hospedagem cortar antes, peça ao suporte para aumentar o `max_execution_time` do PHP para 180 segundos.
+5. Cada usuário pode fazer até 6 leituras por minuto e 40 por hora, para controlar o custo.
+
+Os textos de termos e privacidade são um modelo inicial. Vale uma revisão por um advogado antes de abrir o app ao público.

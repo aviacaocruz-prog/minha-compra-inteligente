@@ -53,3 +53,19 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('[data-compartilhar]').forEach((el) => el.classList.remove('hidden'));
     }
 });
+
+// Formulários demorados (leitura por IA): evita envio duplo e mostra que está processando.
+document.addEventListener('submit', (evento) => {
+    const form = evento.target;
+    if (!form.matches('[data-enviando]')) return;
+    const botao = form.querySelector('button:not([type="button"])');
+    if (form.dataset.enviado) {
+        evento.preventDefault();
+        return;
+    }
+    form.dataset.enviado = '1';
+    if (botao) {
+        botao.disabled = true;
+        botao.textContent = form.dataset.enviando;
+    }
+});

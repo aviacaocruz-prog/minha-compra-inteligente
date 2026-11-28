@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Storage;
 
 #[Fillable([
     'name', 'brand', 'location', 'unit', 'quantity', 'min_quantity', 'package_size', 'package_unit',
-    'barcode', 'expires_at', 'last_price', 'last_store_id', 'photo_path', 'notes', 'family_id',
+    'barcode', 'expires_at', 'frozen_at', 'last_price', 'last_store_id', 'photo_path', 'notes', 'family_id',
 ])]
 class Product extends Model
 {
@@ -52,6 +52,7 @@ class Product extends Model
             'package_size' => 'decimal:3',
             'last_price' => 'decimal:2',
             'expires_at' => 'date',
+            'frozen_at' => 'date',
         ];
     }
 
@@ -103,6 +104,27 @@ class Product extends Model
             $dias === 1 => 'Vence amanhã',
             $dias <= self::EXPIRY_WARNING_DAYS => "Vence em {$dias} dias",
             default => 'Validade '.$this->expires_at->format('d/m/Y'),
+        };
+    }
+
+    /** Dias no freezer a partir dos quais o app sugere consumir logo. */
+    public const FREEZER_WARNING_DAYS = 90;
+
+    public function daysFrozen(): ?int
+    {
+        return $this->frozen_at ? (int) $this->frozen_at->diffInDays(now()->startOfDay()) : null;
+    }
+
+    public function frozenLabel(): ?string
+    {
+        $dias = $this->daysFrozen();
+
+        return match (true) {
+            $dias === null => null,
+            $dias === 0 => 'Congelado hoje',
+            $dias === 1 => 'Congelado ontem',
+            $dias < 60 => "Congelado há {$dias} dias",
+            default => 'Congelado há '.intdiv($dias, 30).' meses',
         };
     }
 
