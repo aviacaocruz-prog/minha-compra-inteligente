@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'type', 'family_id'])]
+#[Fillable(['name', 'type', 'cnpj', 'family_id'])]
 class Store extends Model
 {
     use BelongsToFamily, HasFactory;

@@ -35,6 +35,7 @@
             <label for="q" class="sr-only">Buscar produto</label>
             <input id="q" name="q" value="{{ $busca }}" class="campo py-2" placeholder="Buscar produto">
             <button class="botao-secundario py-2">Buscar</button>
+            <x-scan-button target="#q" :submit="true" label="" class="py-2" aria-label="Buscar pelo código de barras" />
         </form>
         <a href="{{ route('despensa', array_filter(['local' => $local, 'filtro' => $filtro === 'acabando' ? null : 'acabando'])) }}"
            class="rounded-full px-3 py-1.5 text-sm font-medium ring-1 {{ $filtro === 'acabando' ? 'bg-amber-100 text-amber-900 ring-amber-300' : 'bg-white text-slate-700 ring-slate-200' }}">
@@ -49,7 +50,10 @@
     @if ($products->isEmpty())
         <div class="cartao flex flex-col items-center px-6 py-12 text-center">
             <span class="flex size-14 items-center justify-center rounded-2xl bg-marca-50 text-marca-600"><x-icon name="despensa" class="size-7" /></span>
-            @if ($totalProdutos === 0)
+            @if (preg_match('/^\d{6,14}$/', $busca))
+                <h2 class="mt-4 text-lg font-semibold text-slate-900">Nenhum produto com o código {{ $busca }}</h2>
+                <a href="{{ route('despensa.produtos.create', ['codigo' => $busca]) }}" class="botao mt-4"><x-icon name="mais" class="size-4" /> Cadastrar com este código</a>
+            @elseif ($totalProdutos === 0)
                 <h2 class="mt-4 text-lg font-semibold text-slate-900">Sua despensa está vazia</h2>
                 <p class="mt-1 max-w-sm text-sm text-slate-500">Cadastre o que você tem em casa, com estoque mínimo e validade, para receber alertas e gerar listas automaticamente.</p>
                 <a href="{{ route('despensa.produtos.create') }}" class="botao mt-5"><x-icon name="mais" class="size-4" /> Cadastrar primeiro produto</a>

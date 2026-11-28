@@ -96,3 +96,8 @@ A cada nova versão: atualize o código (puxar do GitHub no painel), depois rode
 - `https://compras.seudominio.com.br/up` responde com página de status.
 - `https://compras.seudominio.com.br/.env` **não** abre (se abrir, a raiz do documento não está em `public`).
 - No celular, o Chrome oferece **Instalar app**.
+
+## Câmera e cupom fiscal (etapa 3)
+
+- A leitura de código de barras e de QR Code usa a câmera do celular e só funciona com o site em `https://`.
+- Para ler a NFC-e, o servidor consulta os sites `.gov.br` das Secretarias da Fazenda. Se a hospedagem bloquear conexões de saída, a leitura avisa o erro e o usuário pode lançar os itens à mão.

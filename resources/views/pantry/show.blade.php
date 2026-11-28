@@ -26,6 +26,31 @@
 
             <section class="cartao">
                 <h2 class="font-semibold text-slate-900">Histórico de preços</h2>
+                @if ($stats['count'] > 0)
+                    <dl class="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                        <div class="rounded-xl bg-marca-50 p-3"><dt class="text-xs text-marca-800">Menor preço</dt><dd class="font-bold text-slate-900">{{ brl($stats['min']) }}</dd><dd class="truncate text-xs text-slate-500">{{ $stats['min_store'] ?? '—' }}</dd></div>
+                        <div class="rounded-xl bg-slate-50 p-3"><dt class="text-xs text-slate-500">Preço médio</dt><dd class="font-bold text-slate-900">{{ brl($stats['avg']) }}</dd><dd class="text-xs text-slate-500">{{ $stats['count'] }} {{ $stats['count'] === 1 ? 'compra' : 'compras' }}</dd></div>
+                        <div class="rounded-xl bg-slate-50 p-3"><dt class="text-xs text-slate-500">Último pago</dt><dd class="font-bold text-slate-900">{{ brl($stats['last']) }}</dd><dd class="text-xs text-slate-500">{{ $stats['last_date']->format('d/m/Y') }}</dd></div>
+                        <div class="rounded-xl bg-slate-50 p-3"><dt class="text-xs text-slate-500">Variação</dt>
+                            <dd class="font-bold {{ ($stats['variation'] ?? 0) > 0 ? 'text-red-600' : (($stats['variation'] ?? 0) < 0 ? 'text-marca-700' : 'text-slate-900') }}">
+                                {{ $stats['variation'] === null ? '—' : (($stats['variation'] > 0 ? '+' : '').number_format($stats['variation'], 1, ',', '.').'%') }}
+                            </dd><dd class="text-xs text-slate-500">frente à compra anterior</dd></div>
+                    </dl>
+                    @if ($stats['per_measure'])
+                        <p class="mt-3 text-sm text-slate-600">Último preço equivale a <strong>{{ brl($stats['per_measure']['value']) }} por {{ $stats['per_measure']['label'] }}</strong>.</p>
+                    @endif
+                    @if ($grafico->count() > 1)
+                        <x-price-chart :itens="$grafico" />
+                    @endif
+                    @if ($stats['stores']->count() > 1)
+                        <h3 class="mt-4 text-sm font-semibold text-slate-700">Por estabelecimento (último preço)</h3>
+                        <ul class="mt-2 space-y-1 text-sm">
+                            @foreach ($stats['stores'] as $i => $loja)
+                                <li class="flex justify-between gap-3"><span class="truncate">{{ $loja['store'] }} @if ($i === 0)<x-badge color="verde">mais barato</x-badge>@endif</span><span class="tabular-nums">{{ brl($loja['last']) }} <span class="text-xs text-slate-400">{{ $loja['date']->format('d/m') }}</span></span></li>
+                            @endforeach
+                        </ul>
+                    @endif
+                @endif
                 @if ($precos->isEmpty())
                     <p class="mt-2 text-sm text-slate-500">Os preços aparecem aqui conforme você finaliza compras com este produto.</p>
                 @else

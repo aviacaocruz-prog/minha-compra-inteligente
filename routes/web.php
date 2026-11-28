@@ -5,9 +5,12 @@ use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FamilyController;
+use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\PriceController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\ShoppingListController;
 use App\Http\Controllers\StoreController;
 use Illuminate\Support\Facades\Route;
@@ -61,6 +64,14 @@ Route::middleware('auth')->group(function () {
         Route::post('/compras/estabelecimentos', [StoreController::class, 'store'])->name('compras.estabelecimentos.store');
         Route::put('/compras/estabelecimentos/{store}', [StoreController::class, 'update'])->name('compras.estabelecimentos.update');
         Route::delete('/compras/estabelecimentos/{store}', [StoreController::class, 'destroy'])->name('compras.estabelecimentos.destroy');
+        Route::get('/compras/precos', [PriceController::class, 'index'])->name('compras.precos');
+        Route::get('/compras/financeiro', FinanceController::class)->name('compras.financeiro');
+        Route::get('/compras/cupom', [ReceiptController::class, 'create'])->name('compras.cupom');
+        Route::post('/compras/cupom/ler', [ReceiptController::class, 'read'])->middleware('throttle:20,1')->name('compras.cupom.ler');
+        Route::post('/compras/cupom/manual', [ReceiptController::class, 'manual'])->name('compras.cupom.manual');
+        Route::get('/compras/cupom/revisar', [ReceiptController::class, 'review'])->name('compras.cupom.revisar');
+        Route::post('/compras/cupom/salvar', [ReceiptController::class, 'store'])->name('compras.cupom.salvar');
+        Route::post('/compras/cupom/descartar', [ReceiptController::class, 'discard'])->name('compras.cupom.descartar');
         Route::get('/compras/historico/{purchase}', [PurchaseController::class, 'show'])->name('compras.compras.show');
 
         Route::scopeBindings()->group(function () {

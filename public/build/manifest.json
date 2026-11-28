@@ -1,6 +1,6 @@
 {
   "resources/css/app.css": {
-    "file": "assets/app-Brxl-UxZ.css",
+    "file": "assets/app-DbdcoT0L.css",
     "name": "app",
     "names": [
       "app.css"
@@ -12,6 +12,12 @@
     "file": "assets/app-HekBwx-N.js",
     "name": "app",
     "src": "resources/js/app.js",
+    "isEntry": true
+  },
+  "resources/js/scanner.js": {
+    "file": "assets/scanner-Clv03gRe.js",
+    "name": "scanner",
+    "src": "resources/js/scanner.js",
     "isEntry": true
   }
 }
