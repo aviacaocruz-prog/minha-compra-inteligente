@@ -32,6 +32,7 @@ class RegisterController extends Controller
             'email' => $data['email'],
             'password' => $data['password'],
         ]);
+        $user->forceFill(['terms_accepted_at' => now()])->save();
 
         event(new Registered($user));
 

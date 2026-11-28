@@ -7,9 +7,14 @@
             <h1 class="text-2xl font-bold text-slate-900">Despensa</h1>
             <p class="text-sm text-slate-500">{{ $totalProdutos }} {{ $totalProdutos === 1 ? 'produto' : 'produtos' }} em casa</p>
         </div>
-        <a href="{{ route('despensa.produtos.create', $local ? ['local' => $local] : []) }}" class="botao">
-            <x-icon name="mais" class="size-4" /> Produto
-        </a>
+        <div class="flex gap-2">
+            <a href="{{ route('despensa.alimentacao') }}" class="botao-secundario">
+                <x-icon name="receita" class="size-4" /> Receitas e congelados
+            </a>
+            <a href="{{ route('despensa.produtos.create', $local ? ['local' => $local] : []) }}" class="botao">
+                <x-icon name="mais" class="size-4" /> Produto
+            </a>
+        </div>
     </div>
 
     {{-- Locais --}}

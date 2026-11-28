@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\Store;
+use App\Services\Ai\Assistant;
+use App\Services\Ai\Prompts;
+use App\Services\Ai\Schemas;
 use App\Services\Nfce\NfceReader;
 use App\Services\Nfce\ProductMatcher;
 use Illuminate\Http\RedirectResponse;
@@ -24,9 +27,66 @@ class ReceiptController extends Controller
 {
     private const SESSAO = 'cupom_rascunho';
 
-    public function create(): View
+    public function create(Assistant $ia): View
     {
-        return view('receipts.create');
+        return view('receipts.create', ['iaAtiva' => $ia->enabled()]);
+    }
+
+    /**
+     * Foto de um cupom em papel: a IA transcreve os itens e tudo vai para a revisão.
+     */
+    public function photo(Request $request, Assistant $ia): RedirectResponse
+    {
+        $request->validate([
+            'foto' => ['required', 'file', 'max:12288', 'mimetypes:'.implode(',', Assistant::TIPOS_ACEITOS)],
+        ], [
+            'foto.required' => 'Escolha ou tire uma foto do cupom.',
+            'foto.mimetypes' => 'Envie uma foto (JPG, PNG ou WEBP) ou um PDF.',
+            'foto.max' => 'A foto pode ter no máximo 12 MB.',
+        ]);
+
+        @set_time_limit(180);
+
+        try {
+            $lido = $ia->json(Prompts::receipt(), Schemas::receipt(), [$request->file('foto')]);
+        } catch (RuntimeException $e) {
+            return back()->withErrors(['foto' => $e->getMessage()]);
+        }
+
+        $itens = collect($lido['items'] ?? [])
+            ->filter(fn ($i) => trim((string) ($i['name'] ?? '')) !== '' && (float) ($i['quantity'] ?? 0) > 0 && (float) ($i['unit_price'] ?? -1) >= 0)
+            ->map(fn ($i) => [
+                'name' => mb_substr(trim($i['name']), 0, 120),
+                'code' => $i['code'] ?? null,
+                'quantity' => round((float) $i['quantity'], 3),
+                'unit' => array_key_exists($i['unit'] ?? '', Product::UNITS) ? $i['unit'] : 'un',
+                'unit_price' => round((float) $i['unit_price'], 2),
+                'total' => round((float) ($i['total'] ?? 0), 2),
+            ])->values()->all();
+
+        if (empty($lido['legivel']) && $itens === []) {
+            return back()->withErrors(['foto' => 'Não consegui ler um cupom nesta foto. Tente com mais luz, sem dobras e com o cupom inteiro no quadro.']);
+        }
+
+        $data = null;
+        if (! empty($lido['date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $lido['date'])) {
+            $data = Carbon::parse($lido['date']);
+            $data = $data->isFuture() ? null : $data;
+        }
+
+        $cnpj = preg_replace('/\D/', '', (string) ($lido['cnpj'] ?? ''));
+
+        $this->saveDraft([
+            'source' => 'foto',
+            'access_key' => null,
+            'store' => $lido['store'] ? mb_substr(trim($lido['store']), 0, 80) : null,
+            'cnpj' => strlen($cnpj) === 14 ? $cnpj : null,
+            'date' => $data ?? now(),
+            'total' => isset($lido['total']) ? round((float) $lido['total'], 2) : null,
+            'items' => $itens,
+        ]);
+
+        return redirect()->route('compras.cupom.revisar')->with('status', count($itens).' itens lidos da foto. Confira com o cupom antes de salvar: a leitura pode errar.');
     }
 
     public function read(Request $request, NfceReader $reader): RedirectResponse
@@ -62,7 +122,7 @@ class ReceiptController extends Controller
 
     public function manual(): RedirectResponse
     {
-        $this->saveDraft(['access_key' => null, 'store' => null, 'cnpj' => null, 'date' => now(), 'total' => null, 'items' => []]);
+        $this->saveDraft(['source' => 'manual', 'access_key' => null, 'store' => null, 'cnpj' => null, 'date' => now(), 'total' => null, 'items' => []]);
 
         return redirect()->route('compras.cupom.revisar');
     }
@@ -161,7 +221,7 @@ class ReceiptController extends Controller
                 'user_id' => $request->user()->id,
                 'purchased_at' => $quando,
                 'total' => 0,
-                'source' => 'nfce',
+                'source' => $rascunho['source'] ?? 'nfce',
                 'access_key' => $chave,
             ]);
 

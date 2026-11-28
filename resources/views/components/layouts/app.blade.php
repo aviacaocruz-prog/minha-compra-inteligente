@@ -31,6 +31,13 @@
                     {{ $item['rotulo'] }}
                 </a>
             @endforeach
+            @php $ativo = request()->routeIs('avisos'); @endphp
+            <a href="{{ route('avisos') }}" @if ($ativo) aria-current="page" @endif
+               class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ $ativo ? 'bg-marca-50 text-marca-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">
+                <x-icon name="sino" class="size-5" />
+                Avisos
+                @if ($avisosNaoLidos)<span class="ml-auto rounded-full bg-marca-600 px-2 py-0.5 text-xs font-semibold text-white">{{ $avisosNaoLidos }}</span>@endif
+            </a>
         </nav>
         <div class="border-t border-slate-200 p-4">
             <p class="truncate text-xs text-slate-500">Família</p>
@@ -51,9 +58,15 @@
                     <span class="block truncate text-xs text-slate-500">{{ $familia->name }}</span>
                 </span>
             </a>
-            <button type="button" data-instalar class="hidden shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-marca-700 ring-1 ring-marca-200">
-                Instalar
-            </button>
+            <div class="flex shrink-0 items-center gap-1">
+                <button type="button" data-instalar class="hidden rounded-lg px-2.5 py-1.5 text-xs font-semibold text-marca-700 ring-1 ring-marca-200">
+                    Instalar
+                </button>
+                <a href="{{ route('avisos') }}" class="relative rounded-full p-2 text-slate-600 hover:bg-slate-100" aria-label="Avisos{{ $avisosNaoLidos ? ' ('.$avisosNaoLidos.' não lidos)' : '' }}">
+                    <x-icon name="sino" class="size-6" />
+                    @if ($avisosNaoLidos)<span class="absolute top-0.5 right-0.5 flex min-w-4.5 items-center justify-center rounded-full bg-marca-600 px-1 text-[10px] leading-4.5 font-bold text-white">{{ $avisosNaoLidos > 9 ? '9+' : $avisosNaoLidos }}</span>@endif
+                </a>
+            </div>
         </div>
     </header>
 

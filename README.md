@@ -9,9 +9,13 @@ Aplicativo web instalável (PWA) para controlar compras de supermercado, sacolã
 | 1. Fundação | Cadastro, login, recuperação de senha, famílias com convite, menu Início/Despensa/Compras/Ofertas/Perfil, PWA | Pronta |
 | 2. Núcleo usável | Despensa, lista inteligente, modo compras, painel com números reais | Pronta |
 | 3. Preços reais | NFC-e (QR Code), código de barras, comparador e histórico de preços, financeiro | Pronta |
-| 4. IA e lançamento | Encartes com IA, cardápios, notificações, backup, LGPD, publicação | A fazer |
+| 4. IA e lançamento | Foto de cupom e encartes com IA, ofertas vantajosas, avisos, receitas e congelados, backup, termos e privacidade | Pronta |
 
 Regra do projeto: **nenhum preço é inventado**. Valores só aparecem quando foram registrados por quem usa o app (cupom, compra ou cadastro manual).
+
+## Inteligência artificial
+
+A leitura de foto de cupom, a importação de encartes (foto ou PDF) e as sugestões de receitas usam o Claude, da Anthropic, pelo SDK oficial em PHP (`app/Services/Ai`). Basta colocar `ANTHROPIC_API_KEY` no `.env`; sem chave, esses botões avisam que o recurso não está ativo e o resto do app funciona normalmente. Tudo o que a IA lê passa por uma tela de conferência antes de ser salvo, e as fotos não são guardadas.
 
 ## Como funciona o compartilhamento
 

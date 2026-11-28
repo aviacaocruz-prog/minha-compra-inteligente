@@ -13,7 +13,7 @@
         <div>
             <label class="flex items-start gap-2 text-sm text-slate-600">
                 <input type="checkbox" name="terms" value="1" @checked(old('terms')) class="mt-0.5 size-4 rounded border-slate-300 accent-marca-600">
-                <span>Li e aceito os termos de uso e a política de privacidade.</span>
+                <span>Li e aceito os <a href="{{ route('termos') }}" target="_blank" class="font-medium text-marca-700 underline">termos de uso</a> e a <a href="{{ route('privacidade') }}" target="_blank" class="font-medium text-marca-700 underline">política de privacidade</a>.</span>
             </label>
             @error('terms') <p class="erro">{{ $message }}</p> @enderror
         </div>

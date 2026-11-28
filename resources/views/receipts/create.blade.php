@@ -22,10 +22,23 @@
         </form>
 
         <div class="space-y-5">
+            <form method="POST" action="{{ route('compras.cupom.foto') }}" enctype="multipart/form-data" class="cartao" data-enviando="Lendo a foto, pode levar até um minuto…">
+                @csrf
+                <h2 class="font-semibold text-slate-900">Cupom sem QR Code ou de papel?</h2>
+                @if ($iaAtiva)
+                    <p class="mt-1 text-sm text-slate-600">Tire uma foto do cupom inteiro. A inteligência artificial transcreve os itens e você confere tudo antes de salvar.</p>
+                    <label for="foto" class="rotulo mt-3">Foto do cupom</label>
+                    <input id="foto" name="foto" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" capture="environment" class="campo py-2 file:mr-3 file:rounded-lg file:border-0 file:bg-marca-50 file:px-3 file:py-1.5 file:font-medium file:text-marca-700" required>
+                    @error('foto') <p class="erro">{{ $message }}</p> @enderror
+                    <button class="botao mt-3">Ler foto</button>
+                @else
+                    <p class="mt-1 text-sm text-slate-600">A leitura de fotos usa inteligência artificial e ainda não foi ativada neste app. Enquanto isso, lance os itens à mão.</p>
+                @endif
+            </form>
             <form method="POST" action="{{ route('compras.cupom.manual') }}" class="cartao">
                 @csrf
-                <h2 class="font-semibold text-slate-900">Sem QR Code?</h2>
-                <p class="mt-1 text-sm text-slate-600">Lance os itens à mão, por exemplo de uma feira ou de um cupom antigo.</p>
+                <h2 class="font-semibold text-slate-900">Lançar à mão</h2>
+                <p class="mt-1 text-sm text-slate-600">Para uma feira ou compra sem cupom.</p>
                 <button class="botao-secundario mt-3">Lançar manualmente</button>
             </form>
             <div class="cartao text-sm text-slate-600">
@@ -34,7 +47,7 @@
                     <li>O app consulta a nota no site oficial da Secretaria da Fazenda do seu estado.</li>
                     <li>Você confere cada item e escolhe se ele entra na despensa.</li>
                     <li>O mesmo cupom não é lançado duas vezes.</li>
-                    <li>Ler a foto de um cupom em papel (OCR) chega na próxima etapa.</li>
+                    <li>Fotos de cupom não ficam guardadas: são usadas só para a leitura.</li>
                 </ul>
             </div>
         </div>

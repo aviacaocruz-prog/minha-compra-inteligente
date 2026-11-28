@@ -40,7 +40,11 @@
                     <x-input name="min_quantity" label="Estoque mínimo" :value="$num($product->min_quantity)" inputmode="decimal"
                              hint="Abaixo disso, entra na lista." />
                 </div>
-                <x-input name="expires_at" label="Validade (opcional)" type="date" :value="$product->expires_at?->format('Y-m-d')" />
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <x-input name="expires_at" label="Validade (opcional)" type="date" :value="$product->expires_at?->format('Y-m-d')" />
+                    <x-input name="frozen_at" label="Congelado em (opcional)" type="date" :value="$product->frozen_at?->format('Y-m-d')"
+                             max="{{ today()->format('Y-m-d') }}" hint="Para controlar há quanto tempo está no freezer." />
+                </div>
             </section>
 
             <section class="cartao space-y-4">

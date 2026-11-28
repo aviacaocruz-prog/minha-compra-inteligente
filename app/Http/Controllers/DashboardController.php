@@ -2,17 +2,24 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Offer;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\ShoppingList;
 use App\Services\MonthlySavings;
+use App\Services\OfferEvaluator;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request, MonthlySavings $savings): View
+    public function __invoke(Request $request, MonthlySavings $savings, OfferEvaluator $avaliador): View
     {
+        $ofertas = Offer::active()->with('store')->latest('id')->limit(200)->get();
+        $vereditos = $avaliador->evaluate($ofertas);
+        $boas = $ofertas->filter(fn ($o) => OfferEvaluator::isGood($vereditos[$o->id]))
+            ->sortByDesc(fn ($o) => $vereditos[$o->id]['pct'] ?? 0)->values();
+
         $family = $request->user()->activeFamily();
         $comprasMes = Purchase::inMonth()->count();
 
@@ -28,6 +35,10 @@ class DashboardController extends Controller
             'expiringCount' => Product::expiringSoon()->count(),
             'lists' => ShoppingList::active()->withCount('items')->latest('updated_at')->limit(3)->get(),
             'productCount' => Product::count(),
+            'offerCount' => $ofertas->count(),
+            'goodOffers' => $boas->take(4),
+            'goodOfferCount' => $boas->count(),
+            'offerVerdicts' => $vereditos,
         ]);
     }
 }

@@ -124,6 +124,15 @@ class ShoppingList extends Model
         ]);
     }
 
+    /**
+     * Lista ativa mais recente da família, ou uma nova se não houver.
+     */
+    public static function currentOrNew(?int $userId): self
+    {
+        return static::active()->latest('id')->first()
+            ?? static::create(['name' => 'Lista de '.now()->format('d/m'), 'created_by' => $userId]);
+    }
+
     public function findSameItem(string $name, ?Product $product = null): ?ShoppingListItem
     {
         $chave = static::normalize($product?->name ?? $name);
