@@ -1,0 +1,142 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Family;
+use App\Models\Product;
+use App\Models\Purchase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class ReceiptTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const URL = 'https://www.nfce.fazenda.sp.gov.br/qrcode?p=35261100000000000191650010000000011000000019|2|1|1|X';
+
+    private Family $family;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->family = Family::factory()->create();
+        $this->actingAs($this->family->owner);
+    }
+
+    private function fakeSefaz(): void
+    {
+        Http::fake(['*.gov.br/*' => Http::response(file_get_contents(base_path('tests/Fixtures/nfce-consulta.html')))]);
+    }
+
+    public function test_le_revisa_e_salva_cupom(): void
+    {
+        $this->fakeSefaz();
+        $arroz = Product::factory()->create(['name' => 'Arroz teste', 'quantity' => 1, 'unit' => 'un']);
+
+        $this->get('/compras/cupom')->assertOk()->assertSee('Ler QR Code');
+        $this->post('/compras/cupom/ler', ['url' => self::URL])
+            ->assertRedirect('/compras/cupom/revisar')
+            ->assertSessionHas('status', '2 itens lidos. Confira antes de salvar.');
+
+        $this->get('/compras/cupom/revisar')
+            ->assertOk()
+            ->assertSee('MERCADO EXEMPLO DE TESTE LTDA')
+            ->assertSee('ARROZ TESTE T1 5KG')
+            ->assertSee('<option value="'.$arroz->id.'" selected', false);
+
+        $this->post('/compras/cupom/salvar', [
+            'store_name' => 'Mercado Exemplo',
+            'purchased_at' => '2026-11-20',
+            'items' => [
+                ['incluir' => '1', 'name' => 'ARROZ TESTE T1 5KG', 'quantity' => '2', 'unit' => 'un', 'unit_price' => '10,50', 'destino' => (string) $arroz->id],
+                ['incluir' => '1', 'name' => 'BANANA TESTE KG', 'quantity' => '1,235', 'unit' => 'kg', 'unit_price' => '4,00', 'destino' => 'novo', 'local' => 'geladeira'],
+                ['incluir' => '', 'name' => '', 'quantity' => '1', 'unit' => 'un', 'unit_price' => '', 'destino' => 'novo'],
+            ],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $compra = Purchase::first();
+        $this->assertSame('nfce', $compra->source);
+        $this->assertSame('25.94', $compra->total);
+        $this->assertSame('35261100000000000191650010000000011000000019', $compra->access_key);
+        $this->assertSame('00000000000191', $compra->store->cnpj);
+        $this->assertSame('2026-11-20 18:42', $compra->purchased_at->format('Y-m-d H:i'));
+
+        $this->assertSame('3.000', $arroz->fresh()->quantity);
+        $this->assertSame('10.50', $arroz->fresh()->last_price);
+        $banana = Product::firstWhere('name', 'Banana Teste Kg');
+        $this->assertSame('geladeira', $banana->location);
+        $this->assertSame('1.235', $banana->quantity);
+    }
+
+    public function test_mesmo_cupom_nao_e_lancado_duas_vezes(): void
+    {
+        $this->fakeSefaz();
+        Purchase::create(['purchased_at' => now(), 'total' => 10, 'source' => 'nfce', 'access_key' => '35261100000000000191650010000000011000000019']);
+
+        $this->post('/compras/cupom/ler', ['url' => self::URL])
+            ->assertRedirect()
+            ->assertSessionHas('status', 'Este cupom já foi lançado. Nada foi duplicado.');
+        Http::assertNothingSent();
+    }
+
+    public function test_outra_familia_pode_lancar_o_mesmo_cupom(): void
+    {
+        $this->fakeSefaz();
+        Purchase::create(['purchased_at' => now(), 'total' => 10, 'source' => 'nfce', 'access_key' => '35261100000000000191650010000000011000000019']);
+
+        $this->actingAs(Family::factory()->create()->owner)
+            ->post('/compras/cupom/ler', ['url' => self::URL])
+            ->assertRedirect('/compras/cupom/revisar');
+    }
+
+    public function test_recusa_endereco_que_nao_e_da_fazenda(): void
+    {
+        $this->fakeSefaz();
+        $this->post('/compras/cupom/ler', ['url' => 'https://exemplo.com/nota'])->assertSessionHasErrors('url');
+        Http::assertNothingSent();
+    }
+
+    public function test_site_fora_do_ar_mostra_erro(): void
+    {
+        Http::fake(['*' => Http::response('erro', 503)]);
+
+        $this->post('/compras/cupom/ler', ['url' => self::URL])
+            ->assertSessionHasErrors(['url' => 'O site da Secretaria da Fazenda não respondeu (erro 503). Tente de novo mais tarde.']);
+    }
+
+    public function test_lancamento_manual_exige_preco_valido(): void
+    {
+        $this->post('/compras/cupom/manual')->assertRedirect('/compras/cupom/revisar');
+        $this->get('/compras/cupom/revisar')->assertOk();
+
+        $this->post('/compras/cupom/salvar', [
+            'purchased_at' => now()->format('Y-m-d'),
+            'items' => [['incluir' => '1', 'name' => 'Alface', 'quantity' => '1', 'unit' => 'un', 'unit_price' => 'abc', 'destino' => 'despesa']],
+        ])->assertSessionHasErrors('items.0.unit_price');
+
+        $this->post('/compras/cupom/salvar', [
+            'store_name' => 'Feira de domingo',
+            'purchased_at' => now()->format('Y-m-d'),
+            'items' => [['incluir' => '1', 'name' => 'Alface', 'quantity' => '2', 'unit' => 'un', 'unit_price' => '3,50', 'destino' => 'despesa']],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('7.00', Purchase::first()->total);
+        $this->assertSame(0, Product::count(), 'Só despesa não cria produto');
+    }
+
+    public function test_nao_vincula_produto_de_outra_familia(): void
+    {
+        $alheio = Family::factory()->create();
+        $produtoAlheio = Product::factory()->create(['family_id' => $alheio->id]);
+
+        $this->post('/compras/cupom/manual');
+        $this->post('/compras/cupom/salvar', [
+            'purchased_at' => now()->format('Y-m-d'),
+            'items' => [['incluir' => '1', 'name' => 'X', 'quantity' => '5', 'unit' => 'un', 'unit_price' => '1', 'destino' => (string) $produtoAlheio->id]],
+        ]);
+
+        $this->assertSame('2.000', $produtoAlheio->fresh()->quantity);
+        $this->assertNull(Purchase::first()->items()->first()->product_id);
+    }
+}

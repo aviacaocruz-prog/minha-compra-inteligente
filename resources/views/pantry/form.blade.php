@@ -24,8 +24,12 @@
                     <x-input name="package_size" label="Peso ou volume da embalagem (opcional)" :value="$num($product->package_size)" inputmode="decimal" placeholder="Ex.: 5" />
                     <x-select name="package_unit" label="Medida" :options="\App\Models\Product::PACKAGE_UNITS" :value="$product->package_unit ?? 'kg'" />
                 </div>
-                <x-input name="barcode" label="Código de barras (opcional)" :value="$product->barcode" inputmode="numeric" pattern="[0-9]*" maxlength="14"
-                         hint="Os números embaixo das barras. A leitura pela câmera chega em uma próxima etapa." />
+                <div class="flex items-end gap-2">
+                    <div class="min-w-0 flex-1">
+                        <x-input name="barcode" label="Código de barras (opcional)" :value="$product->barcode" inputmode="numeric" pattern="[0-9]*" maxlength="14" />
+                    </div>
+                    <x-scan-button target="#barcode" class="mb-px" />
+                </div>
             </section>
 
             <section class="cartao space-y-4">

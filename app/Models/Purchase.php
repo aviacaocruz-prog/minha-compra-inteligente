@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['family_id', 'store_id', 'shopping_list_id', 'user_id', 'purchased_at', 'total', 'source'])]
+#[Fillable(['family_id', 'store_id', 'shopping_list_id', 'user_id', 'purchased_at', 'total', 'source', 'access_key'])]
 class Purchase extends Model
 {
     use BelongsToFamily;

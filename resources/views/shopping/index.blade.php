@@ -7,7 +7,12 @@
                 @if ($orcamento !== null) de {{ brl($orcamento) }} @endif
             </p>
         </div>
-        <a href="{{ route('compras.estabelecimentos') }}" class="botao-secundario">Estabelecimentos</a>
+        <div class="flex flex-wrap gap-2">
+            <a href="{{ route('compras.cupom') }}" class="botao">Lançar cupom</a>
+            <a href="{{ route('compras.precos') }}" class="botao-secundario">Comparar preços</a>
+            <a href="{{ route('compras.financeiro') }}" class="botao-secundario">Financeiro</a>
+            <a href="{{ route('compras.estabelecimentos') }}" class="botao-secundario">Estabelecimentos</a>
+        </div>
     </div>
 
     {{-- Lista inteligente --}}

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\ShoppingList;
 use App\Models\Store;
+use App\Services\PriceStats;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -61,6 +62,7 @@ class ProductController extends Controller
                 'unit' => 'un',
                 'quantity' => 1,
                 'min_quantity' => 1,
+                'barcode' => preg_match('/^\d{6,14}$/', (string) $request->query('codigo')) ? $request->query('codigo') : null,
             ]),
             'stores' => Store::orderBy('name')->pluck('name'),
         ]);
@@ -86,18 +88,16 @@ class ProductController extends Controller
             ->with('status', "{$product->name} cadastrado na {$product->locationLabel()}.");
     }
 
-    public function show(Product $product): View
+    public function show(Product $product, PriceStats $stats): View
     {
-        $precos = $product->purchaseItems()
-            ->with('purchase.store')
-            ->latest('id')
-            ->limit(20)
-            ->get();
+        $historico = $stats->history(collect([$product->id]))->get($product->id, collect());
 
         return view('pantry.show', [
             'product' => $product,
+            'precos' => $historico->reverse()->take(20)->values(),
+            'grafico' => $historico->take(-24)->values(),
+            'stats' => $stats->summarize($product, $historico),
             'movements' => $product->movements()->with('user')->limit(15)->get(),
-            'precos' => $precos,
             'listaAberta' => ShoppingList::active()->latest('id')->first(),
         ]);
     }

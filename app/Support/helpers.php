@@ -10,7 +10,10 @@ if (! function_exists('brl')) {
             return '—';
         }
 
-        return 'R$ '.number_format((float) $value, 2, ',', '.');
+        $numero = (float) $value;
+        $texto = 'R$ '.number_format(abs($numero), 2, ',', '.');
+
+        return $numero < 0 && round($numero, 2) !== 0.0 ? '-'.$texto : $texto;
     }
 }
 
