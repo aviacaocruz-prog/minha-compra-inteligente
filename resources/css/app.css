@@ -1,0 +1,69 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+
+@theme {
+    --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif,
+        'Apple Color Emoji', 'Segoe UI Emoji';
+
+    --color-marca-50: #ecfdf3;
+    --color-marca-100: #d1fae1;
+    --color-marca-200: #a6f4c7;
+    --color-marca-300: #6ee7a6;
+    --color-marca-400: #34d382;
+    --color-marca-500: #12b866;
+    --color-marca-600: #079652;
+    --color-marca-700: #087745;
+    --color-marca-800: #0b5e3a;
+    --color-marca-900: #0b4d31;
+}
+
+@layer base {
+    html {
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+        @apply bg-white text-slate-800 antialiased;
+    }
+}
+
+@layer components {
+    .campo {
+        @apply block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-marca-500 focus:ring-4 focus:ring-marca-100 focus:outline-none;
+    }
+
+    .rotulo {
+        @apply mb-1.5 block text-sm font-medium text-slate-700;
+    }
+
+    .botao {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl bg-marca-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-marca-700 focus:ring-4 focus:ring-marca-200 focus:outline-none disabled:opacity-60;
+    }
+
+    .botao-secundario {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:ring-4 focus:ring-slate-100 focus:outline-none;
+    }
+
+    .botao-perigo {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 focus:ring-4 focus:ring-red-100 focus:outline-none;
+    }
+
+    .cartao {
+        @apply rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5;
+    }
+
+    .erro {
+        @apply mt-1.5 text-sm text-red-600;
+    }
+}
+
+/* Espaço para a barra de navegação inferior e para o recorte de tela dos celulares. */
+.pb-nav {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
+.nav-inferior {
+    padding-bottom: env(safe-area-inset-bottom);
+}
