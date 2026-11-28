@@ -75,7 +75,7 @@ php artisan route:cache
 php artisan view:cache
 ```
 
-Sem terminal: me avise, que eu preparo uma rota de instalação protegida por senha para rodar esses passos pelo navegador, e depois a removemos.
+Sem terminal: use o pacote .zip preparado pelo Claude (já vem com a pasta `vendor` e um código de instalação). Extraia o .zip em `/home/USUARIO/`, abra `https://SEU-ENDERECO/instalar.php`, digite o código e os dados do banco. A página cria o `.env`, roda as migrações e se desativa sozinha. O instalador só funciona se existir `storage/app/instalar-codigo.txt`, que não fica no repositório.
 
 ## 6. Tarefas agendadas
 

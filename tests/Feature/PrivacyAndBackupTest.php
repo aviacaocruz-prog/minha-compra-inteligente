@@ -22,6 +22,13 @@ class PrivacyAndBackupTest extends TestCase
         $this->get('/entrar')->assertSee(route('privacidade'));
     }
 
+    public function test_responsavel_e_contato_vem_do_env(): void
+    {
+        $config = require base_path('config/app.php');
+        $this->assertArrayHasKey('responsavel', $config);
+        $this->assertArrayHasKey('contato', $config);
+    }
+
     public function test_cadastro_registra_o_aceite_dos_termos(): void
     {
         $this->post('/cadastrar', [
