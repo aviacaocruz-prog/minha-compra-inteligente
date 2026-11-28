@@ -1,0 +1,55 @@
+// Registra o service worker para o app funcionar como PWA (instalável e com página offline).
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+}
+
+// Botão "Instalar app": aparece quando o navegador permite instalar o PWA.
+let pedidoInstalacao = null;
+
+window.addEventListener('beforeinstallprompt', (evento) => {
+    evento.preventDefault();
+    pedidoInstalacao = evento;
+    document.querySelectorAll('[data-instalar]').forEach((el) => el.classList.remove('hidden'));
+});
+
+document.addEventListener('click', async (evento) => {
+    const botaoInstalar = evento.target.closest('[data-instalar]');
+    if (botaoInstalar && pedidoInstalacao) {
+        pedidoInstalacao.prompt();
+        await pedidoInstalacao.userChoice;
+        pedidoInstalacao = null;
+        botaoInstalar.classList.add('hidden');
+    }
+
+    const botaoCopiar = evento.target.closest('[data-copiar]');
+    if (botaoCopiar) {
+        const texto = botaoCopiar.dataset.copiar;
+        try {
+            await navigator.clipboard.writeText(texto);
+            const original = botaoCopiar.dataset.rotulo || botaoCopiar.textContent;
+            botaoCopiar.dataset.rotulo = original;
+            botaoCopiar.textContent = 'Copiado!';
+            setTimeout(() => (botaoCopiar.textContent = original), 2000);
+        } catch {
+            window.prompt('Copie o texto abaixo:', texto);
+        }
+    }
+
+    const botaoCompartilhar = evento.target.closest('[data-compartilhar]');
+    if (botaoCompartilhar && navigator.share) {
+        navigator.share({
+            title: 'Minha Compra Inteligente',
+            text: botaoCompartilhar.dataset.texto,
+            url: botaoCompartilhar.dataset.compartilhar,
+        }).catch(() => {});
+    }
+});
+
+// Mostra o botão de compartilhar só onde o navegador oferece compartilhamento nativo.
+document.addEventListener('DOMContentLoaded', () => {
+    if (navigator.share) {
+        document.querySelectorAll('[data-compartilhar]').forEach((el) => el.classList.remove('hidden'));
+    }
+});
