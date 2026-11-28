@@ -1,0 +1,258 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Product;
+use App\Models\Purchase;
+use App\Models\ShoppingList;
+use App\Models\ShoppingListItem;
+use App\Models\Store;
+use App\Services\FinishPurchase;
+use App\Services\SmartList;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\View\View;
+
+class ShoppingListController extends Controller
+{
+    public function index(Request $request, SmartList $smart): View
+    {
+        $family = $request->user()->activeFamily();
+
+        return view('shopping.index', [
+            'ativas' => ShoppingList::active()->withCount('items')->with('items.product')->latest('updated_at')->get(),
+            'concluidas' => ShoppingList::where('status', ShoppingList::DONE)->with('purchase')->latest('finished_at')->limit(5)->get(),
+            'compras' => Purchase::with('store')->withCount('items')->latest('purchased_at')->limit(10)->get(),
+            'sugestoes' => $smart->suggestions(),
+            'gastoMes' => (float) Purchase::inMonth()->sum('total'),
+            'orcamento' => $family->monthly_budget,
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['name' => ['nullable', 'string', 'max:80']]);
+
+        $list = ShoppingList::create([
+            'name' => $data['name'] ?: 'Lista de '.now()->format('d/m'),
+            'created_by' => $request->user()->id,
+        ]);
+
+        return redirect()->route('compras.listas.show', $list);
+    }
+
+    public function generate(Request $request, SmartList $smart): RedirectResponse
+    {
+        $destino = $request->filled('list_id')
+            ? ShoppingList::active()->findOrFail($request->integer('list_id'))
+            : null;
+
+        [$list, $quantos] = $smart->generate($destino, $request->user()->id);
+
+        if ($quantos === 0) {
+            if (! $destino) {
+                $list->delete();
+            }
+
+            return back()->with('status', 'Nada a sugerir: nenhum produto abaixo do mínimo que já não esteja em uma lista.');
+        }
+
+        return redirect()->route('compras.listas.show', $list)
+            ->with('status', $quantos === 1 ? '1 item adicionado pelo estoque.' : "{$quantos} itens adicionados pelo estoque.");
+    }
+
+    public function show(Request $request, ShoppingList $list, SmartList $smart): View|RedirectResponse
+    {
+        if ($list->status === ShoppingList::SHOPPING) {
+            return redirect()->route('compras.listas.modo', $list);
+        }
+
+        $list->load('items.product', 'purchase.store');
+
+        return view('shopping.show', [
+            'list' => $list,
+            'estimativa' => $list->estimate(),
+            'produtos' => Product::orderBy('name')->get(['id', 'name', 'unit', 'quantity', 'last_price']),
+            'sugestoes' => $list->isActive() ? $smart->suggestions() : collect(),
+        ]);
+    }
+
+    public function update(Request $request, ShoppingList $list): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+            'budget' => ['nullable', 'string', 'max:16'],
+        ]);
+
+        $list->update(['name' => $data['name'], 'budget' => parse_brl($data['budget'] ?? null)]);
+
+        return back()->with('status', 'Lista atualizada.');
+    }
+
+    public function destroy(ShoppingList $list): RedirectResponse
+    {
+        abort_unless($list->isActive(), 422, 'Listas concluídas ficam no histórico.');
+
+        $list->delete();
+
+        return redirect()->route('compras')->with('status', 'Lista excluída.');
+    }
+
+    public function addItem(Request $request, ShoppingList $list): RedirectResponse|JsonResponse
+    {
+        abort_unless($list->isActive(), 422);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'quantity' => ['nullable', 'string', 'max:12'],
+            'unit' => ['nullable', 'string', 'max:10'],
+        ]);
+
+        $nome = trim($data['name']);
+        $quantidade = parse_decimal($data['quantity'] ?? '1') ?: 1;
+        $produto = Product::whereRaw('LOWER(name) = ?', [mb_strtolower($nome)])->first();
+
+        $jaTinha = $list->findSameItem($nome, $produto);
+        $item = $list->addItem($nome, $quantidade, $data['unit'] ?? 'un', $produto);
+
+        $avisos = [];
+        if ($jaTinha) {
+            $avisos[] = "{$item->name} já estava na lista: quantidade somada (agora ".qtd($item->quantity).').';
+        }
+
+        $outra = ShoppingList::active()->whereKeyNot($list->id)
+            ->whereHas('items', fn ($q) => $produto ? $q->where('product_id', $produto->id) : $q->whereRaw('LOWER(name) = ?', [mb_strtolower($nome)]))
+            ->first();
+        if ($outra) {
+            $avisos[] = "Atenção: {$item->name} também está na lista \"{$outra->name}\".";
+        }
+
+        if ($produto && (float) $produto->quantity > 0 && ! $produto->isLow()) {
+            $avisos[] = 'Você ainda tem '.qtd($produto->quantity)." {$produto->unit} de {$produto->name} em casa.";
+        }
+
+        return back()->with('status', $avisos ? implode(' ', $avisos) : "{$item->name} adicionado.");
+    }
+
+    /**
+     * Atualização de um item (usada pelo modo compras via fetch e pelos formulários).
+     */
+    public function updateItem(Request $request, ShoppingList $list, ShoppingListItem $item): RedirectResponse|JsonResponse
+    {
+        abort_unless($list->isActive(), 422);
+
+        $data = $request->validate([
+            'checked' => ['nullable', 'boolean'],
+            'quantity' => ['nullable', 'string', 'max:12'],
+            'unit_price' => ['nullable', 'string', 'max:16'],
+            'notes' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $mudancas = [];
+        if ($request->has('checked')) {
+            $mudancas['checked'] = $request->boolean('checked');
+        }
+        if ($request->has('quantity')) {
+            $q = parse_decimal($data['quantity']);
+            if ($q !== null && $q > 0) {
+                $mudancas['quantity'] = $q;
+            }
+        }
+        if ($request->has('unit_price')) {
+            $mudancas['unit_price'] = parse_brl($data['unit_price']);
+        }
+        if ($request->has('notes')) {
+            $mudancas['notes'] = $data['notes'];
+        }
+
+        $item->update($mudancas);
+
+        if ($request->expectsJson()) {
+            $list->load('items');
+
+            return response()->json([
+                'item' => [
+                    'id' => $item->id,
+                    'checked' => $item->checked,
+                    'quantity' => (float) $item->quantity,
+                    'unit_price' => $item->unit_price !== null ? (float) $item->unit_price : null,
+                    'line_total' => $item->lineTotal(),
+                ],
+                'total' => $list->cartTotal(),
+            ]);
+        }
+
+        return back();
+    }
+
+    public function removeItem(ShoppingList $list, ShoppingListItem $item): RedirectResponse
+    {
+        abort_unless($list->isActive(), 422);
+
+        $item->delete();
+
+        return back()->with('status', "{$item->name} removido da lista.");
+    }
+
+    public function shoppingMode(Request $request, ShoppingList $list): View|RedirectResponse
+    {
+        if (! $list->isActive()) {
+            return redirect()->route('compras.listas.show', $list);
+        }
+
+        if ($list->status !== ShoppingList::SHOPPING) {
+            $list->update(['status' => ShoppingList::SHOPPING, 'started_at' => now()]);
+        }
+
+        $list->load('items.product', 'store');
+        $family = $request->user()->activeFamily();
+        $gastoMes = (float) Purchase::inMonth()->sum('total');
+
+        return view('shopping.mode', [
+            'list' => $list,
+            'stores' => Store::orderBy('name')->get(),
+            'restanteMes' => $family->monthly_budget !== null ? (float) $family->monthly_budget - $gastoMes : null,
+        ]);
+    }
+
+    public function pause(ShoppingList $list): RedirectResponse
+    {
+        if ($list->status === ShoppingList::SHOPPING) {
+            $list->update(['status' => ShoppingList::OPEN]);
+        }
+
+        return redirect()->route('compras.listas.show', $list);
+    }
+
+    public function finish(Request $request, ShoppingList $list, FinishPurchase $finish): RedirectResponse
+    {
+        abort_unless($list->isActive(), 422);
+
+        $data = $request->validate([
+            'store_name' => ['nullable', 'string', 'max:80'],
+            'store_type' => ['nullable', 'string', 'max:20'],
+            'purchased_at' => ['nullable', 'date', 'before_or_equal:today'],
+        ], [], ['purchased_at' => 'a data da compra', 'store_name' => 'o estabelecimento']);
+
+        if (! $list->items()->where('checked', true)->exists()) {
+            return back()->withErrors(['finish' => 'Marque pelo menos um item comprado antes de finalizar.']);
+        }
+
+        $tipo = array_key_exists($data['store_type'] ?? '', Store::TYPES) ? $data['store_type'] : 'supermercado';
+        $store = Store::findOrCreateByName($data['store_name'] ?? null, $tipo);
+        $data_compra = isset($data['purchased_at'])
+            ? Carbon::parse($data['purchased_at'])->setTimeFrom(now())
+            : now();
+
+        $resultado = $finish->handle($list, $store, $data_compra, $request->user()->id);
+
+        $mensagem = 'Compra registrada: '.brl($resultado['purchase']->total).'. Estoque atualizado.';
+        if ($resultado['pending']) {
+            $mensagem .= ' Os itens não comprados foram para a lista "'.$resultado['pending']->name.'".';
+        }
+
+        return redirect()->route('compras.compras.show', $resultado['purchase'])->with('status', $mensagem);
+    }
+}

@@ -5,7 +5,11 @@ use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FamilyController;
+use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\ShoppingListController;
+use App\Http\Controllers\StoreController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -39,8 +43,38 @@ Route::middleware('auth')->group(function () {
     Route::middleware('family')->group(function () {
         Route::get('/', DashboardController::class)->name('inicio');
 
-        Route::view('/despensa', 'sections.pantry')->name('despensa');
-        Route::view('/compras', 'sections.shopping')->name('compras');
+        // Despensa (estoque doméstico)
+        Route::get('/despensa', [ProductController::class, 'index'])->name('despensa');
+        Route::get('/despensa/produtos/novo', [ProductController::class, 'create'])->name('despensa.produtos.create');
+        Route::post('/despensa/produtos', [ProductController::class, 'store'])->name('despensa.produtos.store');
+        Route::get('/despensa/produtos/{product}', [ProductController::class, 'show'])->name('despensa.produtos.show');
+        Route::get('/despensa/produtos/{product}/editar', [ProductController::class, 'edit'])->name('despensa.produtos.edit');
+        Route::put('/despensa/produtos/{product}', [ProductController::class, 'update'])->name('despensa.produtos.update');
+        Route::delete('/despensa/produtos/{product}', [ProductController::class, 'destroy'])->name('despensa.produtos.destroy');
+        Route::post('/despensa/produtos/{product}/movimentar', [ProductController::class, 'move'])->name('despensa.produtos.mover');
+
+        // Compras: listas, modo compras e histórico
+        Route::get('/compras', [ShoppingListController::class, 'index'])->name('compras');
+        Route::post('/compras/listas', [ShoppingListController::class, 'store'])->name('compras.listas.store');
+        Route::post('/compras/listas/gerar', [ShoppingListController::class, 'generate'])->name('compras.listas.gerar');
+        Route::get('/compras/estabelecimentos', [StoreController::class, 'index'])->name('compras.estabelecimentos');
+        Route::post('/compras/estabelecimentos', [StoreController::class, 'store'])->name('compras.estabelecimentos.store');
+        Route::put('/compras/estabelecimentos/{store}', [StoreController::class, 'update'])->name('compras.estabelecimentos.update');
+        Route::delete('/compras/estabelecimentos/{store}', [StoreController::class, 'destroy'])->name('compras.estabelecimentos.destroy');
+        Route::get('/compras/historico/{purchase}', [PurchaseController::class, 'show'])->name('compras.compras.show');
+
+        Route::scopeBindings()->group(function () {
+            Route::get('/compras/listas/{list}', [ShoppingListController::class, 'show'])->name('compras.listas.show');
+            Route::patch('/compras/listas/{list}', [ShoppingListController::class, 'update'])->name('compras.listas.update');
+            Route::delete('/compras/listas/{list}', [ShoppingListController::class, 'destroy'])->name('compras.listas.destroy');
+            Route::post('/compras/listas/{list}/itens', [ShoppingListController::class, 'addItem'])->name('compras.listas.itens.store');
+            Route::patch('/compras/listas/{list}/itens/{item}', [ShoppingListController::class, 'updateItem'])->name('compras.listas.itens.update');
+            Route::delete('/compras/listas/{list}/itens/{item}', [ShoppingListController::class, 'removeItem'])->name('compras.listas.itens.destroy');
+            Route::get('/compras/listas/{list}/modo-compras', [ShoppingListController::class, 'shoppingMode'])->name('compras.listas.modo');
+            Route::post('/compras/listas/{list}/pausar', [ShoppingListController::class, 'pause'])->name('compras.listas.pausar');
+            Route::post('/compras/listas/{list}/finalizar', [ShoppingListController::class, 'finish'])->name('compras.listas.finalizar');
+        });
+
         Route::view('/ofertas', 'sections.offers')->name('ofertas');
 
         Route::get('/perfil', [ProfileController::class, 'show'])->name('perfil');

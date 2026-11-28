@@ -24,7 +24,7 @@
         </a>
         <nav class="flex-1 space-y-1 px-3" aria-label="Menu principal">
             @foreach ($menu as $item)
-                @php $ativo = request()->routeIs($item['rota']); @endphp
+                @php $ativo = request()->routeIs($item['rota'], $item['rota'].'.*'); @endphp
                 <a href="{{ route($item['rota']) }}" @if ($ativo) aria-current="page" @endif
                    class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition {{ $ativo ? 'bg-marca-50 text-marca-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}">
                     <x-icon :name="$item['icone']" class="size-5" />
@@ -68,7 +68,7 @@
     <nav class="nav-inferior fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white lg:hidden" aria-label="Menu principal">
         <ul class="mx-auto grid max-w-lg grid-cols-5">
             @foreach ($menu as $item)
-                @php $ativo = request()->routeIs($item['rota']); @endphp
+                @php $ativo = request()->routeIs($item['rota'], $item['rota'].'.*'); @endphp
                 <li>
                     <a href="{{ route($item['rota']) }}" @if ($ativo) aria-current="page" @endif
                        class="flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium {{ $ativo ? 'text-marca-700' : 'text-slate-500' }}">
