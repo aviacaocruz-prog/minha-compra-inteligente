@@ -15,6 +15,10 @@ return [
 
     'name' => env('APP_NAME', 'Minha Compra Inteligente'),
 
+    // Responsável pelo app e contato exibidos nos termos de uso e na política de privacidade.
+    'responsavel' => env('APP_RESPONSAVEL'),
+    'contato' => env('APP_CONTATO'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment

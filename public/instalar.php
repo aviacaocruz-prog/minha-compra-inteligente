@@ -9,6 +9,7 @@
  */
 
 declare(strict_types=1);
+use Illuminate\Contracts\Console\Kernel;
 
 $raiz = dirname(__DIR__);
 $arquivoCodigo = $raiz.'/storage/app/instalar-codigo.txt';
@@ -97,7 +98,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     }
 
     if ($erro === null) {
-        $q = fn (string $s) => '"'.addcslashes($s, "\"\\\$").'"';
+        $q = fn (string $s) => '"'.addcslashes($s, '"\\$').'"';
         $temEmail = $v['mail_user'] !== '' && $v['mail_pass'] !== '';
         $mailHost = $v['mail_host'] !== '' ? $v['mail_host'] : 'mail.'.preg_replace('/^[^.]+\./', '', $host);
 
@@ -157,7 +158,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             try {
                 require $raiz.'/vendor/autoload.php';
                 $app = require $raiz.'/bootstrap/app.php';
-                $kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
+                $kernel = $app->make(Kernel::class);
                 $kernel->bootstrap();
 
                 foreach ([
