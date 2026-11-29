@@ -14,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -149,7 +150,34 @@ class ReceiptController extends Controller
             'produtos' => Product::orderBy('name')->get(['id', 'name', 'unit']),
             'lojas' => Store::orderBy('name')->pluck('name'),
             'somaItens' => round($itens->sum('total'), 2),
+            // Nota de sacolão: produtos novos já vão para Hortifrúti (e para a lista do sacolão).
+            'localPadrao' => match ($this->storeKind($rascunho['store'] ?? null)) {
+                'sacolao' => 'geladeira',
+                'acougue' => 'freezer',
+                default => 'despensa',
+            },
         ]);
+    }
+
+    /** Tipo de loja da nota (sacolão, açougue ou mercado), pelo cadastro ou pelo nome. */
+    private function storeKind(?string $nome): string
+    {
+        $nome = trim((string) $nome);
+        if ($nome === '') {
+            return 'mercado';
+        }
+        $tipo = Store::whereRaw('LOWER(name) = ?', [mb_strtolower($nome)])->value('type');
+        if (in_array($tipo, ['sacolao', 'acougue'], true)) {
+            return $tipo;
+        }
+
+        $ascii = Str::ascii($nome);
+
+        return match (true) {
+            (bool) preg_match('/acougue|casa de carne|carnes|boutique de carne|frigorifico/i', $ascii) => 'acougue',
+            (bool) preg_match('/sacol|hortifr|horti fr|verdur|feira|quitand|frutas/i', $ascii) => 'sacolao',
+            default => 'mercado',
+        };
     }
 
     public function store(Request $request): RedirectResponse
@@ -203,7 +231,9 @@ class ReceiptController extends Controller
             return redirect()->route('compras')->withErrors(['code' => 'Este cupom já foi lançado.']);
         }
 
-        $purchase = DB::transaction(function () use ($data, $linhas, $rascunho, $chave, $request) {
+        $tipoLoja = $this->storeKind($data['store_name'] ?? null);
+
+        $purchase = DB::transaction(function () use ($data, $linhas, $rascunho, $chave, $request, $tipoLoja) {
             $store = Store::findOrCreateByName($data['store_name'] ?? null);
             if ($store && ! $store->cnpj && ! empty($rascunho['cnpj'])) {
                 $store->update(['cnpj' => $rascunho['cnpj']]);
@@ -236,6 +266,7 @@ class ReceiptController extends Controller
                     $produto = Product::create([
                         'name' => mb_convert_case(mb_strtolower(trim($l['name'])), MB_CASE_TITLE),
                         'location' => $l['local'] ?? 'despensa',
+                        'buy_at' => $tipoLoja,
                         'unit' => $unidade,
                         'quantity' => 0,
                         'min_quantity' => 0,

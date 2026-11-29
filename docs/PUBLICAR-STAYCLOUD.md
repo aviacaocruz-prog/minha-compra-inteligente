@@ -111,3 +111,9 @@ A cada nova versão: atualize o código (puxar do GitHub no painel), depois rode
 5. Cada usuário pode fazer até 6 leituras por minuto e 40 por hora, para controlar o custo.
 
 Os textos de termos e privacidade são um modelo inicial. Vale uma revisão por um advogado antes de abrir o app ao público.
+
+## Atualizar sem terminal
+
+1. Envie o .zip da atualização para `/home/giuliana` e extraia lá (caminho `/`), substituindo os arquivos. O pacote traz só os arquivos alterados, nunca o `.env` nem os dados de `storage`.
+2. Se a atualização mudar o banco, o pacote traz `storage/app/atualizar-codigo.txt`. Abra `https://compras.giulianaguimaraes.com.br/atualizar.php`, digite o código e clique em **Atualizar** (roda as migrações e refaz os caches). O código é apagado depois do uso.
+3. Apague o .zip.

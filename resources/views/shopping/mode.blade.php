@@ -30,10 +30,28 @@
         <p id="alerta" role="alert" class="mt-2 hidden rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700"></p>
     </div>
 
+    {{-- Ler o código de barras do produto no mercado (câmera ou leitor USB) --}}
+    <form method="POST" action="{{ route('compras.listas.codigo', $list) }}" class="cartao mb-4 p-3">
+        @csrf
+        <label for="codigo-compra" class="rotulo">Achar pelo código de barras</label>
+        <div class="flex gap-2">
+            <input id="codigo-compra" name="codigo" class="campo py-2" inputmode="numeric" autocomplete="off" placeholder="Leia ou digite o código">
+            <button class="botao-secundario py-2">Buscar</button>
+            <x-scan-button target="#codigo-compra" :submit="true" label="" class="py-2" aria-label="Ler código de barras com a câmera" />
+        </div>
+        @if (session('erro_codigo'))
+            <p class="erro mt-2">{{ session('erro_codigo') }}
+                @if (session('codigo_novo'))
+                    <a href="{{ route('despensa.produtos.create', ['codigo' => session('codigo_novo')]) }}" class="font-semibold underline">Cadastrar produto</a>
+                @endif
+            </p>
+        @endif
+    </form>
+
     <ul id="itens" class="space-y-2" data-url-base="{{ url('/compras/listas/'.$list->id.'/itens') }}">
         @foreach ($list->items as $item)
             @php $ultimo = $item->product?->last_price; @endphp
-            <li class="item cartao p-3 {{ $item->checked ? 'border-marca-300 bg-marca-50' : '' }}" data-id="{{ $item->id }}">
+            <li id="item-{{ $item->id }}" class="item cartao scroll-mt-40 p-3 {{ $item->checked ? 'border-marca-300 bg-marca-50' : '' }} {{ session('destaque') === $item->id ? 'ring-2 ring-marca-500' : '' }}" data-id="{{ $item->id }}" @if (session('destaque') === $item->id) data-destaque @endif>
                 <div class="flex items-center gap-3">
                     <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
                         <input type="checkbox" class="marcar size-6 shrink-0 rounded accent-marca-600" @checked($item->checked) aria-label="Comprei {{ $item->name }}">
@@ -41,6 +59,9 @@
                             <span class="nome block truncate font-semibold {{ $item->checked ? 'text-slate-500 line-through' : 'text-slate-900' }}">{{ $item->name }}</span>
                             @if ($ultimo !== null)
                                 <span class="block text-xs text-slate-500">Última vez: {{ brl($ultimo) }}{{ $item->product->lastStore ? ' em '.$item->product->lastStore->name : '' }}</span>
+                            @endif
+                            @if ($item->product_id && isset($precos[$item->product_id]) && $precos[$item->product_id]['stores'] > 1)
+                                <span class="block text-xs font-medium text-marca-700">Mais barato: {{ brl($precos[$item->product_id]['min']) }} em {{ $precos[$item->product_id]['min_store'] ?? 'compra sem local' }}</span>
                             @endif
                         </span>
                     </label>
@@ -175,6 +196,15 @@
             });
             lista.addEventListener('input', recalcular);
             recalcular();
+
+            // Produto achado pelo código: leva até ele e já abre o campo do preço.
+            const destaque = lista.querySelector('[data-destaque]');
+            if (destaque) {
+                destaque.scrollIntoView({ block: 'center' });
+                const preco = destaque.querySelector('.preco');
+                preco.focus({ preventScroll: true });
+                preco.select();
+            }
         })();
     </script>
 </x-layouts.app>

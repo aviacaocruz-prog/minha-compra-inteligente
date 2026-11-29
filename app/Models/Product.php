@@ -3,17 +3,20 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToFamily;
+use App\Services\SmartList;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 #[Fillable([
-    'name', 'brand', 'location', 'unit', 'quantity', 'min_quantity', 'package_size', 'package_unit',
+    'name', 'category', 'brand', 'location', 'buy_at', 'unit', 'quantity', 'min_quantity', 'package_size', 'package_unit',
     'barcode', 'expires_at', 'frozen_at', 'last_price', 'last_store_id', 'photo_path', 'notes', 'family_id',
 ])]
 class Product extends Model
@@ -39,10 +42,52 @@ class Product extends Model
         'ml' => 'ml',
     ];
 
+    /** Onde a família costuma comprar: define em qual lista o produto entra. */
+    public const BUY_AT = [
+        'mercado' => 'Mercado',
+        'sacolao' => 'Sacolão / hortifrúti',
+        'acougue' => 'Açougue',
+    ];
+
     public const PACKAGE_UNITS = ['g' => 'g', 'kg' => 'kg', 'ml' => 'ml', 'l' => 'L', 'un' => 'un'];
 
     /** Dias de antecedência para avisar sobre vencimento. */
     public const EXPIRY_WARNING_DAYS = 7;
+
+    /** Quando o estoque chega ao mínimo, o produto entra sozinho na lista de compras. */
+    protected static function booted(): void
+    {
+        static::saved(fn () => self::forgetGroups());
+        static::deleted(fn () => self::forgetGroups());
+
+        static::saving(function (Product $product) {
+            if (! $product->exists || $product->isDirty('category') || $product->category === null) {
+                $product->category = $product->normalizedCategory();
+            }
+        });
+
+        static::created(fn (Product $product) => app(SmartList::class)->addIfLow($product));
+
+        static::updated(function (Product $product) {
+            if ($product->wasChanged('buy_at')) {
+                // Mudou de mercado para sacolão (ou o contrário): troca de lista.
+                app(SmartList::class)->moveToRightList($product);
+
+                return;
+            }
+
+            if (! $product->wasChanged(['quantity', 'min_quantity'])) {
+                return;
+            }
+
+            if ($product->isLow()) {
+                app(SmartList::class)->addIfLow($product);
+            } elseif ($product->estavaBaixo()) {
+                // Saiu do mínimo (comprou ou corrigiu o estoque): não precisa mais comprar.
+                app(SmartList::class)->removeIfRestocked($product);
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -71,9 +116,65 @@ class Product extends Model
         return $this->hasMany(PurchaseItem::class);
     }
 
+    /**
+     * Produtos acabando. O mesmo produto de marcas diferentes (mesmo nome e unidade)
+     * conta junto: 2 molhos de uma marca + 1 de outra = 3 em casa.
+     */
     public function scopeLowStock(Builder $query): Builder
     {
-        return $query->where('min_quantity', '>', 0)->whereColumn('quantity', '<=', 'min_quantity');
+        $ids = static::query()->get(['id', 'family_id', 'name', 'unit', 'quantity', 'min_quantity'])
+            ->groupBy(fn (Product $p) => $p->family_id.'|'.$p->groupKey())
+            ->filter(function ($grupo) {
+                $min = (float) $grupo->max(fn ($p) => (float) $p->min_quantity);
+
+                return $min > 0 && $grupo->sum(fn ($p) => (float) $p->quantity) <= $min;
+            })
+            ->flatten()->pluck('id');
+
+        return $query->whereIn($query->qualifyColumn('id'), $ids->all());
+    }
+
+    /** Chave que junta o mesmo produto de marcas diferentes: nome (sem acento/caixa) + unidade. */
+    public function groupKey(): string
+    {
+        return ShoppingList::normalize((string) $this->name).'|'.$this->unit;
+    }
+
+    /** Este produto e os de mesmo nome e unidade (outras marcas) da família. */
+    public function siblings(): Collection
+    {
+        if (! $this->family_id) {
+            return collect([$this]);
+        }
+
+        $chave = $this->groupKey();
+        $todos = self::$grupos[$this->family_id] ??= static::withoutGlobalScope('family')
+            ->where('family_id', $this->family_id)
+            ->get(['id', 'family_id', 'name', 'unit', 'quantity', 'min_quantity']);
+
+        $irmaos = $todos->filter(fn (Product $p) => $p->id !== $this->id && $p->groupKey() === $chave);
+
+        return $irmaos->push($this)->values();
+    }
+
+    /** Cache dos produtos por família durante a requisição (limpo a cada alteração). */
+    private static array $grupos = [];
+
+    public static function forgetGroups(): void
+    {
+        self::$grupos = [];
+    }
+
+    /** Quantidade em casa somando as marcas do mesmo produto. */
+    public function groupQuantity(): float
+    {
+        return (float) $this->siblings()->sum(fn ($p) => (float) $p->quantity);
+    }
+
+    /** Mínimo do produto: o maior mínimo definido entre as marcas. */
+    public function groupMin(): float
+    {
+        return (float) $this->siblings()->max(fn ($p) => (float) $p->min_quantity);
     }
 
     public function scopeExpiringSoon(Builder $query): Builder
@@ -83,9 +184,128 @@ class Product extends Model
             ->whereDate('expires_at', '<=', now()->addDays(self::EXPIRY_WARNING_DAYS));
     }
 
+    /**
+     * Nomes em que a primeira palavra sozinha juntaria coisas diferentes
+     * (leite com leite em pó, creme de leite com creme dental...).
+     * Chave: início do nome sem acento e minúsculo. Valor: categoria.
+     */
+    public const CATEGORIAS_COMPOSTAS = [
+        'leite em po' => 'Leite em pó',
+        'leite po' => 'Leite em pó',
+        'leite condensado' => 'Leite condensado',
+        'leite de coco' => 'Leite de coco',
+        'leite coco' => 'Leite de coco',
+        'leite fermentado' => 'Leite fermentado',
+        'doce de leite' => 'Doce de leite',
+        'creme de leite' => 'Creme de leite',
+        'creme dental' => 'Creme dental',
+        'creme de cabelo' => 'Creme de cabelo',
+        'creme para pentear' => 'Creme de cabelo',
+        'farinha de trigo' => 'Farinha de trigo',
+        'farinha de mandioca' => 'Farinha de mandioca',
+        'farinha de milho' => 'Farinha de milho',
+        'farinha de rosca' => 'Farinha de rosca',
+        'farinha lactea' => 'Farinha láctea',
+        'papel higienico' => 'Papel higiênico',
+        'papel toalha' => 'Papel toalha',
+        'papel aluminio' => 'Papel alumínio',
+        'papel manteiga' => 'Papel manteiga',
+        'sabao em po' => 'Sabão em pó',
+        'sabao liquido' => 'Sabão líquido',
+        'sabao em barra' => 'Sabão em barra',
+        'agua sanitaria' => 'Água sanitária',
+        'agua mineral' => 'Água mineral',
+        'agua de coco' => 'Água de coco',
+        'pao de forma' => 'Pão de forma',
+        'pao de queijo' => 'Pão de queijo',
+        'pao de alho' => 'Pão de alho',
+        'pao frances' => 'Pão francês',
+        'extrato de tomate' => 'Extrato de tomate',
+        'oleo de coco' => 'Óleo de coco',
+        'azeite de dende' => 'Azeite de dendê',
+        'milho verde' => 'Milho verde',
+        'milho de pipoca' => 'Milho de pipoca',
+        'batata palha' => 'Batata palha',
+        'queijo ralado' => 'Queijo ralado',
+        'peito de frango' => 'Frango',
+        'file de frango' => 'Frango',
+        'coxa de frango' => 'Frango',
+        'sobrecoxa de frango' => 'Frango',
+        'asa de frango' => 'Frango',
+        'carne moida' => 'Carne',
+        'file de peixe' => 'Peixe',
+    ];
+
+    /**
+     * Categoria sugerida pelo nome: um nome composto conhecido ("Leite em pó Ninho"
+     * vira "Leite em pó") ou a primeira palavra ("Molho de tomate" vira "Molho").
+     * Serve para agrupar a despensa; o usuário pode trocar.
+     */
+    public static function guessCategory(?string $name): ?string
+    {
+        $chave = ShoppingList::normalize((string) $name).' ';
+        foreach (self::CATEGORIAS_COMPOSTAS as $inicio => $categoria) {
+            if (str_starts_with($chave, $inicio.' ')) {
+                return $categoria;
+            }
+        }
+
+        return self::firstWordCategory($name);
+    }
+
+    /** Primeira palavra do nome, como categoria. */
+    public static function firstWordCategory(?string $name): ?string
+    {
+        $palavra = Str::of((string) $name)->squish()->before(' ')->replaceMatches('/[^\pL\pN-]/u', '')->toString();
+
+        return mb_strlen($palavra) >= 2 ? self::tidyCategory($palavra) : null;
+    }
+
+    /** "  MOLHOS de tomate " vira "Molhos de tomate". */
+    public static function tidyCategory(string $categoria): string
+    {
+        $categoria = mb_strtolower(Str::squish($categoria));
+
+        return mb_strtoupper(mb_substr($categoria, 0, 1)).mb_substr($categoria, 1);
+    }
+
+    /** Categoria a salvar: a informada (com a grafia já usada na família) ou a sugerida pelo nome. */
+    public function normalizedCategory(): ?string
+    {
+        $informada = trim((string) $this->category);
+        if ($informada === '') {
+            $informada = (string) self::guessCategory($this->name);
+        }
+        if ($informada === '') {
+            return null;
+        }
+
+        $chave = ShoppingList::normalize($informada);
+        $existente = static::withoutGlobalScope('family')
+            ->where('family_id', $this->family_id)
+            ->whereNotNull('category')
+            ->when($this->exists, fn ($q) => $q->whereKeyNot($this->getKey()))
+            ->distinct()->pluck('category')
+            ->first(fn ($c) => ShoppingList::normalize($c) === $chave);
+
+        return $existente ?? self::tidyCategory($informada);
+    }
+
+    /** Se, antes da última alteração salva, o estoque estava no mínimo ou abaixo. */
+    public function estavaBaixo(): bool
+    {
+        $outros = $this->siblings()->reject(fn ($p) => $p->id === $this->id);
+        $min = max((float) $this->getOriginal('min_quantity'), (float) $outros->max(fn ($p) => (float) $p->min_quantity));
+        $qtd = (float) $this->getOriginal('quantity') + (float) $outros->sum(fn ($p) => (float) $p->quantity);
+
+        return $min > 0 && $qtd <= $min;
+    }
+
     public function isLow(): bool
     {
-        return (float) $this->min_quantity > 0 && (float) $this->quantity <= (float) $this->min_quantity;
+        $min = $this->groupMin();
+
+        return $min > 0 && $this->groupQuantity() <= $min;
     }
 
     public function daysToExpire(): ?int
@@ -157,14 +377,14 @@ class Product extends Model
      */
     public function missingQuantity(): float
     {
-        $falta = max((float) $this->min_quantity - (float) $this->quantity, 0);
+        $falta = max($this->groupMin() - $this->groupQuantity(), 0);
 
         if ($falta > 0 && in_array($this->unit, ['un', 'pct', 'cx', 'dz'], true)) {
             $falta = ceil($falta);
         }
 
         if ($falta === 0.0 && $this->isLow()) {
-            $falta = in_array($this->unit, ['un', 'pct', 'cx', 'dz'], true) ? 1.0 : (float) $this->min_quantity;
+            $falta = in_array($this->unit, ['un', 'pct', 'cx', 'dz'], true) ? 1.0 : $this->groupMin();
         }
 
         return $falta;

@@ -68,8 +68,20 @@
             @endif
         </div>
     @else
+        @php
+            // Agrupa por categoria, exceto no filtro "Vencendo" (que segue a ordem de validade).
+            $grupos = $filtro === 'vencendo' ? collect(['' => $products]) : $products->groupBy(fn ($p) => $p->category ?? 'Outros');
+        @endphp
+        <div class="space-y-6">
+        @foreach ($grupos as $categoria => $doGrupo)
+        <section aria-label="{{ $categoria ?: 'Produtos' }}">
+            @if ($categoria !== '' && $grupos->count() > 1)
+                <h2 class="mb-2 flex items-baseline gap-2 px-1 text-sm font-semibold uppercase tracking-wide text-slate-500">
+                    {{ $categoria }} <span class="text-xs font-normal normal-case tracking-normal text-slate-400">{{ $doGrupo->count() }} {{ $doGrupo->count() === 1 ? 'produto' : 'produtos' }}@if ($doGrupo->count() > 1 && $doGrupo->pluck('unit')->unique()->count() === 1) · {{ qtd($doGrupo->sum(fn ($p) => (float) $p->quantity)) }} {{ $doGrupo->first()->unit }} em casa @endif</span>
+                </h2>
+            @endif
         <ul class="grid gap-3 md:grid-cols-2">
-            @foreach ($products as $p)
+            @foreach ($doGrupo as $p)
                 <li class="cartao flex items-center gap-3 p-3 sm:p-4">
                     <a href="{{ route('despensa.produtos.show', $p) }}" class="flex min-w-0 flex-1 items-center gap-3">
                         @if ($p->photoUrl())
@@ -80,7 +92,7 @@
                         <span class="min-w-0">
                             <span class="block truncate font-semibold text-slate-900">{{ $p->name }}</span>
                             <span class="block truncate text-xs text-slate-500">
-                                {{ collect([$p->brand, $p->packageLabel(), $local ? null : $p->locationLabel()])->filter()->join(' · ') ?: $p->locationLabel() }}
+                                {{ collect([$p->brand, $p->packageLabel(), $local ? null : $p->locationLabel(), $p->buy_at !== 'mercado' ? (\App\Models\Product::BUY_AT[$p->buy_at] ?? null) : null])->filter()->join(' · ') ?: $p->locationLabel() }}
                             </span>
                             <span class="mt-1 flex flex-wrap gap-1"><x-product-badges :product="$p" /></span>
                         </span>
@@ -104,5 +116,8 @@
                 </li>
             @endforeach
         </ul>
+        </section>
+        @endforeach
+        </div>
     @endif
 </x-layouts.app>

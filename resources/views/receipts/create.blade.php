@@ -28,7 +28,7 @@
                 @if ($iaAtiva)
                     <p class="mt-1 text-sm text-slate-600">Tire uma foto do cupom inteiro. A inteligência artificial transcreve os itens e você confere tudo antes de salvar.</p>
                     <label for="foto" class="rotulo mt-3">Foto do cupom</label>
-                    <input id="foto" name="foto" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" capture="environment" class="campo py-2 file:mr-3 file:rounded-lg file:border-0 file:bg-marca-50 file:px-3 file:py-1.5 file:font-medium file:text-marca-700" required>
+                    <input id="foto" name="foto" type="file" data-reduzir="2000" accept="image/jpeg,image/png,image/webp,application/pdf" capture="environment" class="campo py-2 file:mr-3 file:rounded-lg file:border-0 file:bg-marca-50 file:px-3 file:py-1.5 file:font-medium file:text-marca-700" required>
                     @error('foto') <p class="erro">{{ $message }}</p> @enderror
                     <button class="botao mt-3">Ler foto</button>
                 @else

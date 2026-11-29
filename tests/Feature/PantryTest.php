@@ -74,7 +74,7 @@ class PantryTest extends TestCase
         $p = Product::factory()->create(['name' => 'Leite', 'unit' => 'l', 'quantity' => 3, 'min_quantity' => 2]);
 
         $this->post("/despensa/produtos/{$p->id}/movimentar", ['tipo' => 'consumo', 'quantidade' => '1,5'])
-            ->assertSessionHas('status', fn ($m) => str_contains($m, 'abaixo do mínimo'));
+            ->assertSessionHas('status', fn ($m) => str_contains($m, 'lista de compras'));
         $this->assertSame('1.500', $p->fresh()->quantity);
 
         $this->post("/despensa/produtos/{$p->id}/movimentar", ['tipo' => 'consumo', 'quantidade' => '10']);

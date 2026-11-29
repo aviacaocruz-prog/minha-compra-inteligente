@@ -6,9 +6,12 @@ use App\Models\Product;
 use App\Models\ShoppingList;
 use App\Models\Store;
 use App\Services\PriceStats;
+use App\Support\Imagem;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -20,7 +23,8 @@ class ProductController extends Controller
         $filtro = $request->query('filtro');
         $busca = trim((string) $request->query('q'));
 
-        $query = Product::query()->orderBy('name');
+        // Agrupa por categoria (molho com molho, feijão com feijão); sem categoria vai para o fim.
+        $query = Product::query()->orderByRaw('category is null')->orderBy('category')->orderBy('name');
 
         if ($local && array_key_exists($local, Product::LOCATIONS)) {
             $query->where('location', $local);
@@ -65,6 +69,7 @@ class ProductController extends Controller
                 'barcode' => preg_match('/^\d{6,14}$/', (string) $request->query('codigo')) ? $request->query('codigo') : null,
             ]),
             'stores' => Store::orderBy('name')->pluck('name'),
+            'categorias' => Product::whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
         ]);
     }
 
@@ -98,7 +103,7 @@ class ProductController extends Controller
             'grafico' => $historico->take(-24)->values(),
             'stats' => $stats->summarize($product, $historico),
             'movements' => $product->movements()->with('user')->limit(15)->get(),
-            'listaAberta' => ShoppingList::active()->latest('id')->first(),
+            'listaAberta' => ShoppingList::active()->ofKind(ShoppingList::kindFor($product))->latest('id')->first(),
         ]);
     }
 
@@ -107,6 +112,7 @@ class ProductController extends Controller
         return view('pantry.form', [
             'product' => $product,
             'stores' => Store::orderBy('name')->pluck('name'),
+            'categorias' => Product::whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
         ]);
     }
 
@@ -162,7 +168,7 @@ class ProductController extends Controller
             : "Reposição registrada: {$product->name} agora tem ".qtd($product->quantity)." {$product->unit}.";
 
         if ($data['tipo'] === 'consumo' && $product->isLow()) {
-            $mensagem .= ' Está abaixo do mínimo e vai aparecer na lista inteligente.';
+            $mensagem .= ' Chegou ao mínimo e já está na lista de compras.';
         }
 
         return back()->with('status', $mensagem);
@@ -175,8 +181,10 @@ class ProductController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'category' => ['nullable', 'string', 'max:60'],
             'brand' => ['nullable', 'string', 'max:80'],
             'location' => ['required', Rule::in(array_keys(Product::LOCATIONS))],
+            'buy_at' => ['nullable', Rule::in(array_keys(Product::BUY_AT))],
             'unit' => ['required', Rule::in(array_keys(Product::UNITS))],
             'quantity' => ['required', 'string', 'max:12', 'regex:/^\s*\d{1,7}([.,]\d{1,3})?\s*$/'],
             'min_quantity' => ['nullable', 'string', 'max:12', 'regex:/^\s*\d{1,7}([.,]\d{1,3})?\s*$/'],
@@ -187,7 +195,7 @@ class ProductController extends Controller
             'frozen_at' => ['nullable', 'date', 'before_or_equal:today'],
             'last_price' => ['nullable', 'string', 'max:16', 'regex:/^\s*(R\$)?\s*\d{1,3}(\.?\d{3})*([.,]\d{1,2})?\s*$/'],
             'store_name' => ['nullable', 'string', 'max:80'],
-            'photo' => ['nullable', 'image', 'max:5120'],
+            'photo' => ['nullable', 'image', 'max:10240'],
             'remove_photo' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:500'],
         ], [
@@ -196,9 +204,10 @@ class ProductController extends Controller
             'min_quantity.regex' => 'Informe um número válido, por exemplo 2 ou 1,5.',
             'package_size.regex' => 'Informe um número válido, por exemplo 500 ou 1,5.',
             'last_price.regex' => 'Informe um preço válido, por exemplo 12,90.',
-            'photo.max' => 'A foto pode ter no máximo 5 MB.',
+            'photo.max' => 'A foto pode ter no máximo 10 MB.',
         ], [
             'brand' => 'a marca',
+            'category' => 'a categoria',
             'location' => 'o local',
             'unit' => 'a unidade',
             'quantity' => 'a quantidade',
@@ -212,8 +221,10 @@ class ProductController extends Controller
 
         $resultado = [
             'name' => trim($data['name']),
+            'category' => $data['category'] ?? null,
             'brand' => $data['brand'] ?? null,
             'location' => $data['location'],
+            'buy_at' => $data['buy_at'] ?? 'mercado',
             'unit' => $data['unit'],
             'quantity' => parse_decimal($data['quantity']) ?? 0,
             'min_quantity' => parse_decimal($data['min_quantity'] ?? null) ?? 0,
@@ -246,9 +257,23 @@ class ProductController extends Controller
                 Storage::disk('public')->delete($product->photo_path);
             }
             $familia = $request->user()->current_family_id;
-            $resultado['photo_path'] = $request->file('photo')->store("produtos/{$familia}", 'public');
+            $resultado['photo_path'] = $this->salvarFoto($request->file('photo'), "produtos/{$familia}");
         }
 
         return $resultado;
+    }
+
+    /** Guarda a foto já reduzida (cerca de 100 a 300 KB em vez de vários MB). */
+    private function salvarFoto(UploadedFile $foto, string $pasta): string
+    {
+        $leve = Imagem::reduzir((string) file_get_contents($foto->getRealPath()));
+        if ($leve === null) {
+            return $foto->store($pasta, 'public');
+        }
+
+        $caminho = $pasta.'/'.Str::random(40).'.jpg';
+        Storage::disk('public')->put($caminho, $leve);
+
+        return $caminho;
     }
 }
