@@ -111,10 +111,74 @@ class Product extends Model
     }
 
     /**
-     * Categoria sugerida pelo nome: a primeira palavra ("Molho de tomate" vira "Molho",
-     * "Feijão carioca" vira "Feijão"). Serve para agrupar a despensa.
+     * Nomes em que a primeira palavra sozinha juntaria coisas diferentes
+     * (leite com leite em pó, creme de leite com creme dental...).
+     * Chave: início do nome sem acento e minúsculo. Valor: categoria.
+     */
+    public const CATEGORIAS_COMPOSTAS = [
+        'leite em po' => 'Leite em pó',
+        'leite condensado' => 'Leite condensado',
+        'leite de coco' => 'Leite de coco',
+        'leite fermentado' => 'Leite fermentado',
+        'doce de leite' => 'Doce de leite',
+        'creme de leite' => 'Creme de leite',
+        'creme dental' => 'Creme dental',
+        'creme de cabelo' => 'Creme de cabelo',
+        'creme para pentear' => 'Creme de cabelo',
+        'farinha de trigo' => 'Farinha de trigo',
+        'farinha de mandioca' => 'Farinha de mandioca',
+        'farinha de milho' => 'Farinha de milho',
+        'farinha de rosca' => 'Farinha de rosca',
+        'farinha lactea' => 'Farinha láctea',
+        'papel higienico' => 'Papel higiênico',
+        'papel toalha' => 'Papel toalha',
+        'papel aluminio' => 'Papel alumínio',
+        'papel manteiga' => 'Papel manteiga',
+        'sabao em po' => 'Sabão em pó',
+        'sabao liquido' => 'Sabão líquido',
+        'sabao em barra' => 'Sabão em barra',
+        'agua sanitaria' => 'Água sanitária',
+        'agua mineral' => 'Água mineral',
+        'agua de coco' => 'Água de coco',
+        'pao de forma' => 'Pão de forma',
+        'pao de queijo' => 'Pão de queijo',
+        'pao de alho' => 'Pão de alho',
+        'pao frances' => 'Pão francês',
+        'extrato de tomate' => 'Extrato de tomate',
+        'oleo de coco' => 'Óleo de coco',
+        'azeite de dende' => 'Azeite de dendê',
+        'milho verde' => 'Milho verde',
+        'milho de pipoca' => 'Milho de pipoca',
+        'batata palha' => 'Batata palha',
+        'queijo ralado' => 'Queijo ralado',
+        'peito de frango' => 'Frango',
+        'file de frango' => 'Frango',
+        'coxa de frango' => 'Frango',
+        'sobrecoxa de frango' => 'Frango',
+        'asa de frango' => 'Frango',
+        'carne moida' => 'Carne',
+        'file de peixe' => 'Peixe',
+    ];
+
+    /**
+     * Categoria sugerida pelo nome: um nome composto conhecido ("Leite em pó Ninho"
+     * vira "Leite em pó") ou a primeira palavra ("Molho de tomate" vira "Molho").
+     * Serve para agrupar a despensa; o usuário pode trocar.
      */
     public static function guessCategory(?string $name): ?string
+    {
+        $chave = ShoppingList::normalize((string) $name).' ';
+        foreach (self::CATEGORIAS_COMPOSTAS as $inicio => $categoria) {
+            if (str_starts_with($chave, $inicio.' ')) {
+                return $categoria;
+            }
+        }
+
+        return self::firstWordCategory($name);
+    }
+
+    /** Primeira palavra do nome, como categoria. */
+    public static function firstWordCategory(?string $name): ?string
     {
         $palavra = Str::of((string) $name)->squish()->before(' ')->replaceMatches('/[^\pL\pN-]/u', '')->toString();
 
