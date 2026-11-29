@@ -12,9 +12,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 #[Fillable([
-    'name', 'brand', 'location', 'unit', 'quantity', 'min_quantity', 'package_size', 'package_unit',
+    'name', 'category', 'brand', 'location', 'unit', 'quantity', 'min_quantity', 'package_size', 'package_unit',
     'barcode', 'expires_at', 'frozen_at', 'last_price', 'last_store_id', 'photo_path', 'notes', 'family_id',
 ])]
 class Product extends Model
@@ -48,6 +49,12 @@ class Product extends Model
     /** Quando o estoque chega ao mínimo, o produto entra sozinho na lista de compras. */
     protected static function booted(): void
     {
+        static::saving(function (Product $product) {
+            if (! $product->exists || $product->isDirty('category') || $product->category === null) {
+                $product->category = $product->normalizedCategory();
+            }
+        });
+
         static::created(fn (Product $product) => app(SmartList::class)->addIfLow($product));
 
         static::updated(function (Product $product) {
@@ -101,6 +108,47 @@ class Product extends Model
         return $query->whereNotNull('expires_at')
             ->where('quantity', '>', 0)
             ->whereDate('expires_at', '<=', now()->addDays(self::EXPIRY_WARNING_DAYS));
+    }
+
+    /**
+     * Categoria sugerida pelo nome: a primeira palavra ("Molho de tomate" vira "Molho",
+     * "Feijão carioca" vira "Feijão"). Serve para agrupar a despensa.
+     */
+    public static function guessCategory(?string $name): ?string
+    {
+        $palavra = Str::of((string) $name)->squish()->before(' ')->replaceMatches('/[^\pL\pN-]/u', '')->toString();
+
+        return mb_strlen($palavra) >= 2 ? self::tidyCategory($palavra) : null;
+    }
+
+    /** "  MOLHOS de tomate " vira "Molhos de tomate". */
+    public static function tidyCategory(string $categoria): string
+    {
+        $categoria = mb_strtolower(Str::squish($categoria));
+
+        return mb_strtoupper(mb_substr($categoria, 0, 1)).mb_substr($categoria, 1);
+    }
+
+    /** Categoria a salvar: a informada (com a grafia já usada na família) ou a sugerida pelo nome. */
+    public function normalizedCategory(): ?string
+    {
+        $informada = trim((string) $this->category);
+        if ($informada === '') {
+            $informada = (string) self::guessCategory($this->name);
+        }
+        if ($informada === '') {
+            return null;
+        }
+
+        $chave = ShoppingList::normalize($informada);
+        $existente = static::withoutGlobalScope('family')
+            ->where('family_id', $this->family_id)
+            ->whereNotNull('category')
+            ->when($this->exists, fn ($q) => $q->whereKeyNot($this->getKey()))
+            ->distinct()->pluck('category')
+            ->first(fn ($c) => ShoppingList::normalize($c) === $chave);
+
+        return $existente ?? self::tidyCategory($informada);
     }
 
     /** Se, antes da última alteração salva, o estoque estava no mínimo ou abaixo. */

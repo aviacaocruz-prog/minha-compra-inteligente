@@ -23,7 +23,8 @@ class ProductController extends Controller
         $filtro = $request->query('filtro');
         $busca = trim((string) $request->query('q'));
 
-        $query = Product::query()->orderBy('name');
+        // Agrupa por categoria (molho com molho, feijão com feijão); sem categoria vai para o fim.
+        $query = Product::query()->orderByRaw('category is null')->orderBy('category')->orderBy('name');
 
         if ($local && array_key_exists($local, Product::LOCATIONS)) {
             $query->where('location', $local);
@@ -68,6 +69,7 @@ class ProductController extends Controller
                 'barcode' => preg_match('/^\d{6,14}$/', (string) $request->query('codigo')) ? $request->query('codigo') : null,
             ]),
             'stores' => Store::orderBy('name')->pluck('name'),
+            'categorias' => Product::whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
         ]);
     }
 
@@ -110,6 +112,7 @@ class ProductController extends Controller
         return view('pantry.form', [
             'product' => $product,
             'stores' => Store::orderBy('name')->pluck('name'),
+            'categorias' => Product::whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
         ]);
     }
 
@@ -178,6 +181,7 @@ class ProductController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'category' => ['nullable', 'string', 'max:60'],
             'brand' => ['nullable', 'string', 'max:80'],
             'location' => ['required', Rule::in(array_keys(Product::LOCATIONS))],
             'unit' => ['required', Rule::in(array_keys(Product::UNITS))],
@@ -202,6 +206,7 @@ class ProductController extends Controller
             'photo.max' => 'A foto pode ter no máximo 10 MB.',
         ], [
             'brand' => 'a marca',
+            'category' => 'a categoria',
             'location' => 'o local',
             'unit' => 'a unidade',
             'quantity' => 'a quantidade',
@@ -215,6 +220,7 @@ class ProductController extends Controller
 
         $resultado = [
             'name' => trim($data['name']),
+            'category' => $data['category'] ?? null,
             'brand' => $data['brand'] ?? null,
             'location' => $data['location'],
             'unit' => $data['unit'],

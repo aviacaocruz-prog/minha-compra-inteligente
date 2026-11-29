@@ -16,6 +16,15 @@
             <section class="cartao space-y-4">
                 <h2 class="font-semibold text-slate-900">Produto</h2>
                 <x-input name="name" label="Nome" :value="$product->name" placeholder="Ex.: Arroz branco tipo 1" required maxlength="120" />
+                <div>
+                    <x-input name="category" label="Categoria (opcional)" :value="$product->category" list="categorias" maxlength="60" placeholder="Ex.: Molho, Feijão, Açúcar" />
+                    <p class="mt-1 text-xs text-slate-500">Agrupa os produtos na despensa. Se deixar vazio, o app usa a primeira palavra do nome.</p>
+                    <datalist id="categorias">
+                        @foreach ($categorias as $c)
+                            <option value="{{ $c }}"></option>
+                        @endforeach
+                    </datalist>
+                </div>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <x-input name="brand" label="Marca (opcional)" :value="$product->brand" maxlength="80" />
                     <x-select name="location" label="Onde fica" :options="\App\Models\Product::LOCATIONS" :value="$product->location" />
