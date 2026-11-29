@@ -55,7 +55,7 @@ class SmartList
         $sugestoes = $this->suggestions();
 
         $list ??= ShoppingList::create([
-            'name' => 'Lista de '.now()->format('d/m'),
+            'name' => ShoppingList::DEFAULT_NAME,
             'created_by' => $userId,
             'status' => ShoppingList::OPEN,
         ]);
@@ -114,7 +114,7 @@ class SmartList
             ?? (clone $listas)->where('status', ShoppingList::SHOPPING)->latest('id')->first()
             ?? ShoppingList::create([
                 'family_id' => $product->family_id,
-                'name' => 'Lista de '.now()->format('d/m'),
+                'name' => ShoppingList::DEFAULT_NAME,
                 'created_by' => Auth::id(),
                 'status' => ShoppingList::OPEN,
             ]);
@@ -150,5 +150,19 @@ class SmartList
         }
 
         return $removidos;
+    }
+
+    /**
+     * Garante que tudo que está no mínimo (ou abaixo) esteja na lista da família,
+     * mesmo o que já estava baixo antes. Chamado ao abrir as telas de compras e o painel.
+     */
+    public function sync(): int
+    {
+        $entraram = 0;
+        foreach (Product::lowStock()->orderBy('name')->get()->unique(fn (Product $p) => $p->groupKey()) as $produto) {
+            $entraram += (int) $this->addIfLow($produto);
+        }
+
+        return $entraram;
     }
 }

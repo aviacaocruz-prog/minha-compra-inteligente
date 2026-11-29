@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\ShoppingList;
 use App\Services\SmartList;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class AutoShoppingListTest extends TestCase
@@ -99,5 +100,27 @@ class AutoShoppingListTest extends TestCase
         $fugini->refresh()->moveStock(3, 'compra');
         $this->assertFalse($pomarola->fresh()->isLow());
         $this->assertNull(ShoppingList::find($lista->id));
+    }
+
+    public function test_uma_lista_so_com_tudo_que_esta_no_minimo(): void
+    {
+        // Produtos que já estavam baixos (sem mexer no estoque) entram ao abrir as compras.
+        DB::table('products')->insert([
+            ['family_id' => $this->family->id, 'name' => 'Arroz Branco', 'category' => 'Arroz', 'location' => 'despensa', 'unit' => 'pct', 'quantity' => 0, 'min_quantity' => 1, 'created_at' => now(), 'updated_at' => now()],
+            ['family_id' => $this->family->id, 'name' => 'Gelatina em pó', 'category' => 'Gelatina', 'location' => 'despensa', 'unit' => 'un', 'quantity' => 1, 'min_quantity' => 2, 'created_at' => now(), 'updated_at' => now()],
+            ['family_id' => $this->family->id, 'name' => 'Sal', 'category' => 'Sal', 'location' => 'despensa', 'unit' => 'un', 'quantity' => 0, 'min_quantity' => 0, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        $this->assertSame(0, ShoppingList::count());
+
+        $this->get('/compras')->assertOk()->assertSee('Lista de compras');
+        $lista = ShoppingList::sole();
+        $this->assertSame(ShoppingList::DEFAULT_NAME, $lista->name);
+        $this->assertEqualsCanonicalizing(['Arroz Branco', 'Gelatina em pó'], $lista->items()->pluck('name')->all());
+
+        // "Criar lista" com uma já aberta só abre a existente; outro dia continua a mesma.
+        $this->travel(3)->days();
+        $this->post('/compras/listas')->assertRedirect(route('compras.listas.show', $lista));
+        $this->get('/compras');
+        $this->assertSame(1, ShoppingList::count());
     }
 }

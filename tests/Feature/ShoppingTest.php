@@ -83,7 +83,7 @@ class ShoppingTest extends TestCase
         $lista->addItem('Banana', 1);
 
         $this->post("/compras/listas/{$lista->id}/finalizar", ['store_name' => 'Assaí', 'store_type' => 'atacarejo'])
-            ->assertRedirect()->assertSessionHas('status', fn ($m) => str_contains($m, 'R$ 41,50') && str_contains($m, 'Pendências'));
+            ->assertRedirect()->assertSessionHas('status', fn ($m) => str_contains($m, 'R$ 41,50') && str_contains($m, 'Lista de compras'));
 
         $compra = Purchase::first();
         $this->assertSame('41.50', $compra->total);

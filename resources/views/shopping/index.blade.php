@@ -41,11 +41,13 @@
     {{-- Listas ativas --}}
     <section class="mb-6" aria-labelledby="listas">
         <div class="mb-3 flex items-center justify-between gap-3">
-            <h2 id="listas" class="font-semibold text-slate-900">Listas abertas</h2>
-            <form method="POST" action="{{ route('compras.listas.store') }}">
-                @csrf
-                <button class="text-sm font-semibold text-marca-700 hover:underline">+ Nova lista em branco</button>
-            </form>
+            <h2 id="listas" class="font-semibold text-slate-900">Lista de compras</h2>
+            @if ($ativas->isEmpty())
+                <form method="POST" action="{{ route('compras.listas.store') }}">
+                    @csrf
+                    <button class="text-sm font-semibold text-marca-700 hover:underline">+ Criar lista</button>
+                </form>
+            @endif
         </div>
         @if ($ativas->isEmpty())
             <div class="cartao text-sm text-slate-500">Nenhuma lista aberta.</div>

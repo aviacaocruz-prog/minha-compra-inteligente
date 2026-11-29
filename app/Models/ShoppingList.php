@@ -17,6 +17,9 @@ class ShoppingList extends Model
 {
     use BelongsToFamily, HasFactory;
 
+    /** A família tem uma lista só, sempre com este nome. */
+    public const DEFAULT_NAME = 'Lista de compras';
+
     public const OPEN = 'aberta';
 
     public const SHOPPING = 'em_compra';
@@ -130,7 +133,7 @@ class ShoppingList extends Model
     public static function currentOrNew(?int $userId): self
     {
         return static::active()->latest('id')->first()
-            ?? static::create(['name' => 'Lista de '.now()->format('d/m'), 'created_by' => $userId]);
+            ?? static::create(['name' => self::DEFAULT_NAME, 'created_by' => $userId]);
     }
 
     public function findSameItem(string $name, ?Product $product = null): ?ShoppingListItem

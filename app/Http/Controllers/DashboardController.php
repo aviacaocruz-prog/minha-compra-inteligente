@@ -8,6 +8,7 @@ use App\Models\Purchase;
 use App\Models\ShoppingList;
 use App\Services\MonthlySavings;
 use App\Services\OfferEvaluator;
+use App\Services\SmartList;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -22,6 +23,8 @@ class DashboardController extends Controller
 
         $family = $request->user()->activeFamily();
         $comprasMes = Purchase::inMonth()->count();
+
+        app(SmartList::class)->sync();
 
         // Marcas diferentes do mesmo produto contam como um item acabando.
         $acabando = Product::lowStock()->orderBy('name')->get()->unique(fn (Product $p) => $p->groupKey())->values();

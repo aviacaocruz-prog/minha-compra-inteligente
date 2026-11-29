@@ -20,6 +20,7 @@ class ShoppingListController extends Controller
     public function index(Request $request, SmartList $smart): View
     {
         $family = $request->user()->activeFamily();
+        $smart->sync();
 
         return view('shopping.index', [
             'ativas' => ShoppingList::active()->withCount('items')->with('items.product')->latest('updated_at')->get(),
@@ -35,8 +36,13 @@ class ShoppingListController extends Controller
     {
         $data = $request->validate(['name' => ['nullable', 'string', 'max:80']]);
 
+        // Uma lista só: se já existe, abre ela.
+        if ($existente = ShoppingList::active()->latest('id')->first()) {
+            return redirect()->route('compras.listas.show', $existente);
+        }
+
         $list = ShoppingList::create([
-            'name' => $data['name'] ?: 'Lista de '.now()->format('d/m'),
+            'name' => $data['name'] ?: ShoppingList::DEFAULT_NAME,
             'created_by' => $request->user()->id,
         ]);
 
@@ -71,6 +77,9 @@ class ShoppingListController extends Controller
             return redirect()->route('compras.listas.modo', $list);
         }
 
+        if ($list->isActive()) {
+            $smart->sync();
+        }
         $list->load('items.product', 'purchase.store');
 
         return view('shopping.show', [
@@ -198,11 +207,12 @@ class ShoppingListController extends Controller
         return back()->with('status', "{$item->name} removido da lista.");
     }
 
-    public function shoppingMode(Request $request, ShoppingList $list): View|RedirectResponse
+    public function shoppingMode(Request $request, ShoppingList $list, SmartList $smart): View|RedirectResponse
     {
         if (! $list->isActive()) {
             return redirect()->route('compras.listas.show', $list);
         }
+        $smart->sync();
 
         if ($list->status !== ShoppingList::SHOPPING) {
             $list->update(['status' => ShoppingList::SHOPPING, 'started_at' => now()]);
