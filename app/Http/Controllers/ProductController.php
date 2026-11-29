@@ -165,7 +165,7 @@ class ProductController extends Controller
             : "Reposição registrada: {$product->name} agora tem ".qtd($product->quantity)." {$product->unit}.";
 
         if ($data['tipo'] === 'consumo' && $product->isLow()) {
-            $mensagem .= ' Está abaixo do mínimo e vai aparecer na lista inteligente.';
+            $mensagem .= ' Chegou ao mínimo e já está na lista de compras.';
         }
 
         return back()->with('status', $mensagem);

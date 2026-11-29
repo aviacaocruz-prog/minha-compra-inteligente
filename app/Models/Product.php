@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToFamily;
+use App\Services\SmartList;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -44,6 +45,25 @@ class Product extends Model
     /** Dias de antecedência para avisar sobre vencimento. */
     public const EXPIRY_WARNING_DAYS = 7;
 
+    /** Quando o estoque chega ao mínimo, o produto entra sozinho na lista de compras. */
+    protected static function booted(): void
+    {
+        static::created(fn (Product $product) => app(SmartList::class)->addIfLow($product));
+
+        static::updated(function (Product $product) {
+            if (! $product->wasChanged(['quantity', 'min_quantity'])) {
+                return;
+            }
+
+            if ($product->isLow()) {
+                app(SmartList::class)->addIfLow($product);
+            } elseif ($product->estavaBaixo()) {
+                // Saiu do mínimo (comprou ou corrigiu o estoque): não precisa mais comprar.
+                app(SmartList::class)->removeIfRestocked($product);
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -81,6 +101,14 @@ class Product extends Model
         return $query->whereNotNull('expires_at')
             ->where('quantity', '>', 0)
             ->whereDate('expires_at', '<=', now()->addDays(self::EXPIRY_WARNING_DAYS));
+    }
+
+    /** Se, antes da última alteração salva, o estoque estava no mínimo ou abaixo. */
+    public function estavaBaixo(): bool
+    {
+        $min = (float) $this->getOriginal('min_quantity');
+
+        return $min > 0 && (float) $this->getOriginal('quantity') <= $min;
     }
 
     public function isLow(): bool
