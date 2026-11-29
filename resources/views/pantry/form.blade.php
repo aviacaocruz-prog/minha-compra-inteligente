@@ -74,7 +74,7 @@
                     <span>Tirar foto ou escolher imagem</span>
                     <span id="photo-nome" class="text-xs text-slate-400"></span>
                 </label>
-                <input id="photo" name="photo" type="file" accept="image/*" capture="environment" class="sr-only"
+                <input id="photo" name="photo" type="file" accept="image/*" capture="environment" data-reduzir="1200" class="sr-only"
                        onchange="document.getElementById('photo-nome').textContent = this.files[0]?.name || ''">
                 @error('photo') <p class="erro">{{ $message }}</p> @enderror
             </section>

@@ -6,9 +6,12 @@ use App\Models\Product;
 use App\Models\ShoppingList;
 use App\Models\Store;
 use App\Services\PriceStats;
+use App\Support\Imagem;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -187,7 +190,7 @@ class ProductController extends Controller
             'frozen_at' => ['nullable', 'date', 'before_or_equal:today'],
             'last_price' => ['nullable', 'string', 'max:16', 'regex:/^\s*(R\$)?\s*\d{1,3}(\.?\d{3})*([.,]\d{1,2})?\s*$/'],
             'store_name' => ['nullable', 'string', 'max:80'],
-            'photo' => ['nullable', 'image', 'max:5120'],
+            'photo' => ['nullable', 'image', 'max:10240'],
             'remove_photo' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:500'],
         ], [
@@ -196,7 +199,7 @@ class ProductController extends Controller
             'min_quantity.regex' => 'Informe um número válido, por exemplo 2 ou 1,5.',
             'package_size.regex' => 'Informe um número válido, por exemplo 500 ou 1,5.',
             'last_price.regex' => 'Informe um preço válido, por exemplo 12,90.',
-            'photo.max' => 'A foto pode ter no máximo 5 MB.',
+            'photo.max' => 'A foto pode ter no máximo 10 MB.',
         ], [
             'brand' => 'a marca',
             'location' => 'o local',
@@ -246,9 +249,23 @@ class ProductController extends Controller
                 Storage::disk('public')->delete($product->photo_path);
             }
             $familia = $request->user()->current_family_id;
-            $resultado['photo_path'] = $request->file('photo')->store("produtos/{$familia}", 'public');
+            $resultado['photo_path'] = $this->salvarFoto($request->file('photo'), "produtos/{$familia}");
         }
 
         return $resultado;
+    }
+
+    /** Guarda a foto já reduzida (cerca de 100 a 300 KB em vez de vários MB). */
+    private function salvarFoto(UploadedFile $foto, string $pasta): string
+    {
+        $leve = Imagem::reduzir((string) file_get_contents($foto->getRealPath()));
+        if ($leve === null) {
+            return $foto->store($pasta, 'public');
+        }
+
+        $caminho = $pasta.'/'.Str::random(40).'.jpg';
+        Storage::disk('public')->put($caminho, $leve);
+
+        return $caminho;
     }
 }

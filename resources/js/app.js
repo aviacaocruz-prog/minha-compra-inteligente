@@ -69,3 +69,4 @@ document.addEventListener('submit', (evento) => {
         botao.textContent = form.dataset.enviando;
     }
 });
+import './fotos';

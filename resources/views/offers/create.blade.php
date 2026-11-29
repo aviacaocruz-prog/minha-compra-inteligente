@@ -16,7 +16,7 @@
                 <p class="text-sm text-slate-600">A inteligência artificial lê produtos, preços e validade. Você confere tudo antes de salvar.</p>
                 <div>
                     <label for="arquivo" class="rotulo">Arquivo do encarte</label>
-                    <input id="arquivo" name="arquivo" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="campo py-2 file:mr-3 file:rounded-lg file:border-0 file:bg-marca-50 file:px-3 file:py-1.5 file:font-medium file:text-marca-700" required>
+                    <input id="arquivo" name="arquivo" type="file" data-reduzir="2000" accept="image/jpeg,image/png,image/webp,application/pdf" class="campo py-2 file:mr-3 file:rounded-lg file:border-0 file:bg-marca-50 file:px-3 file:py-1.5 file:font-medium file:text-marca-700" required>
                     @error('arquivo') <p class="erro">{{ $message }}</p> @enderror
                 </div>
                 <button class="botao w-full">Ler encarte</button>
