@@ -41,13 +41,18 @@
     {{-- Listas ativas --}}
     <section class="mb-6" aria-labelledby="listas">
         <div class="mb-3 flex items-center justify-between gap-3">
-            <h2 id="listas" class="font-semibold text-slate-900">Lista de compras</h2>
-            @if ($ativas->isEmpty())
-                <form method="POST" action="{{ route('compras.listas.store') }}">
-                    @csrf
-                    <button class="text-sm font-semibold text-marca-700 hover:underline">+ Criar lista</button>
-                </form>
-            @endif
+            <h2 id="listas" class="font-semibold text-slate-900">Listas</h2>
+            <div class="flex flex-wrap gap-3">
+                @foreach (\App\Models\ShoppingList::KINDS as $tipo => $nomeLista)
+                    @if (! $ativas->contains('kind', $tipo))
+                        <form method="POST" action="{{ route('compras.listas.store') }}">
+                            @csrf
+                            <input type="hidden" name="kind" value="{{ $tipo }}">
+                            <button class="text-sm font-semibold text-marca-700 hover:underline">+ {{ $tipo === 'sacolao' ? 'Lista do sacolão' : 'Lista do mercado' }}</button>
+                        </form>
+                    @endif
+                @endforeach
+            </div>
         </div>
         @if ($ativas->isEmpty())
             <div class="cartao text-sm text-slate-500">Nenhuma lista aberta.</div>

@@ -51,6 +51,10 @@
                                         @if ($preco !== null) · {{ $item->unit_price !== null ? 'pago' : 'último preço' }} {{ brl($preco) }} @endif
                                         @if ($item->product) · tem {{ qtd($item->product->groupQuantity()) }} em casa @endif
                                     </p>
+                                    @if ($item->product_id && isset($precos[$item->product_id]) && $precos[$item->product_id]['stores'] > 1)
+                                        @php $p = $precos[$item->product_id]; @endphp
+                                        <p class="text-xs font-medium text-marca-700">Mais barato: {{ brl($p['min']) }}/{{ $item->unit }} em {{ $p['min_store'] ?? 'compra sem local' }} ({{ $p['min_date']?->format('d/m') }})</p>
+                                    @endif
                                 </div>
                                 @if ($list->isActive())
                                     <form method="POST" action="{{ route('compras.listas.itens.destroy', [$list, $item]) }}">

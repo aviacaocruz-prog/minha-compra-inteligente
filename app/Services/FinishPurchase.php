@@ -76,9 +76,10 @@ class FinishPurchase
 
             if ($pendentes->isNotEmpty()) {
                 // Uma lista só: o que não foi comprado continua na lista da família.
-                $pendente = ShoppingList::active()->whereKeyNot($list->id)->latest('id')->first()
+                $pendente = ShoppingList::active()->ofKind($list->kind)->whereKeyNot($list->id)->latest('id')->first()
                     ?? ShoppingList::create([
-                        'name' => ShoppingList::DEFAULT_NAME,
+                        'name' => ShoppingList::KINDS[$list->kind] ?? ShoppingList::DEFAULT_NAME,
+                        'kind' => $list->kind,
                         'created_by' => $userId,
                         'status' => ShoppingList::OPEN,
                     ]);

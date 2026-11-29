@@ -61,7 +61,7 @@
                                     @endif
                                 </select>
                                 <select name="items[{{ $i }}][local]" class="local campo w-auto py-1.5 text-sm {{ ($l['destino'] ?? '') === 'novo' ? '' : 'hidden' }}" aria-label="Local">
-                                    @foreach (\App\Models\Product::LOCATIONS as $k => $v)<option value="{{ $k }}" @selected(($l['local'] ?? 'despensa') === $k)>{{ $v }}</option>@endforeach
+                                    @foreach (\App\Models\Product::LOCATIONS as $k => $v)<option value="{{ $k }}" @selected(($l['local'] ?? $localPadrao) === $k)>{{ $v }}</option>@endforeach
                                 </select>
                                 <span class="total-linha ml-auto text-sm font-semibold text-slate-900 tabular-nums"></span>
                             </div>

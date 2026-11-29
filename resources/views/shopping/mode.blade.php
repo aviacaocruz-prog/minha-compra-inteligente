@@ -60,6 +60,9 @@
                             @if ($ultimo !== null)
                                 <span class="block text-xs text-slate-500">Última vez: {{ brl($ultimo) }}{{ $item->product->lastStore ? ' em '.$item->product->lastStore->name : '' }}</span>
                             @endif
+                            @if ($item->product_id && isset($precos[$item->product_id]) && $precos[$item->product_id]['stores'] > 1)
+                                <span class="block text-xs font-medium text-marca-700">Mais barato: {{ brl($precos[$item->product_id]['min']) }} em {{ $precos[$item->product_id]['min_store'] ?? 'compra sem local' }}</span>
+                            @endif
                         </span>
                     </label>
                     <span class="linha shrink-0 text-right text-sm font-semibold text-slate-900 tabular-nums">{{ $item->lineTotal() !== null ? brl($item->lineTotal()) : '' }}</span>

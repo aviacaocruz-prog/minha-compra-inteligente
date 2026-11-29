@@ -38,7 +38,7 @@ class ShoppingTest extends TestCase
         $this->assertSame('0.500', $lista->items->firstWhere('product_id', $arroz->id)->quantity);
 
         // Gerar de novo não cria outra lista com os mesmos itens.
-        $this->post('/compras/listas/gerar')->assertSessionHas('status', fn ($m) => str_contains($m, 'Nada a sugerir'));
+        $this->post('/compras/listas/gerar')->assertSessionHas('status', fn ($m) => str_contains($m, 'já tem tudo'));
         $this->assertSame(1, ShoppingList::count());
     }
 

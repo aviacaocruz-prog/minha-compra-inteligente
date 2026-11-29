@@ -103,7 +103,7 @@ class ProductController extends Controller
             'grafico' => $historico->take(-24)->values(),
             'stats' => $stats->summarize($product, $historico),
             'movements' => $product->movements()->with('user')->limit(15)->get(),
-            'listaAberta' => ShoppingList::active()->latest('id')->first(),
+            'listaAberta' => ShoppingList::active()->ofKind(ShoppingList::kindFor($product))->latest('id')->first(),
         ]);
     }
 

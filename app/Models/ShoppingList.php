@@ -12,13 +12,35 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
-#[Fillable(['family_id', 'store_id', 'created_by', 'name', 'status', 'budget', 'started_at', 'finished_at'])]
+#[Fillable(['family_id', 'store_id', 'created_by', 'name', 'kind', 'status', 'budget', 'started_at', 'finished_at'])]
 class ShoppingList extends Model
 {
     use BelongsToFamily, HasFactory;
 
     /** A família tem uma lista só, sempre com este nome. */
     public const DEFAULT_NAME = 'Lista de compras';
+
+    /** Tipos de lista: uma do mercado e uma do sacolão (hortifrúti), cada uma com seu nome. */
+    public const KINDS = [
+        'mercado' => 'Lista de compras',
+        'sacolao' => 'Lista do sacolão',
+    ];
+
+    /** Em qual lista o produto entra: hortifrúti vai para a do sacolão. */
+    public static function kindFor(?Product $product): string
+    {
+        return $product?->location === 'hortifruti' ? 'sacolao' : 'mercado';
+    }
+
+    public function scopeOfKind(Builder $query, string $kind): Builder
+    {
+        return $query->where('kind', $kind);
+    }
+
+    public function isSacolao(): bool
+    {
+        return $this->kind === 'sacolao';
+    }
 
     public const OPEN = 'aberta';
 
@@ -132,8 +154,8 @@ class ShoppingList extends Model
      */
     public static function currentOrNew(?int $userId): self
     {
-        return static::active()->latest('id')->first()
-            ?? static::create(['name' => self::DEFAULT_NAME, 'created_by' => $userId]);
+        return static::active()->ofKind('mercado')->latest('id')->first()
+            ?? static::create(['name' => self::DEFAULT_NAME, 'kind' => 'mercado', 'created_by' => $userId]);
     }
 
     public function findSameItem(string $name, ?Product $product = null): ?ShoppingListItem

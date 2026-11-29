@@ -109,12 +109,16 @@ class SmartList
             return false;
         }
 
-        // Uma lista só: a aberta mais recente; se não houver, a que está em compra; senão, uma nova.
-        $lista = (clone $listas)->where('status', ShoppingList::OPEN)->latest('id')->first()
-            ?? (clone $listas)->where('status', ShoppingList::SHOPPING)->latest('id')->first()
+        // Uma lista de cada tipo (mercado ou sacolão): a aberta mais recente; se não houver,
+        // a que está em compra; senão, uma nova.
+        $tipo = ShoppingList::kindFor($product);
+        $doTipo = (clone $listas)->ofKind($tipo);
+        $lista = (clone $doTipo)->where('status', ShoppingList::OPEN)->latest('id')->first()
+            ?? (clone $doTipo)->where('status', ShoppingList::SHOPPING)->latest('id')->first()
             ?? ShoppingList::create([
                 'family_id' => $product->family_id,
-                'name' => ShoppingList::DEFAULT_NAME,
+                'name' => ShoppingList::KINDS[$tipo],
+                'kind' => $tipo,
                 'created_by' => Auth::id(),
                 'status' => ShoppingList::OPEN,
             ]);

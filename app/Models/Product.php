@@ -27,6 +27,7 @@ class Product extends Model
         'despensa' => 'Despensa',
         'geladeira' => 'Geladeira',
         'freezer' => 'Freezer',
+        'hortifruti' => 'Hortifrúti (sacolão)',
         'limpeza' => 'Limpeza',
         'higiene' => 'Higiene',
     ];
