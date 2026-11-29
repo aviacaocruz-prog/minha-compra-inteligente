@@ -26,7 +26,7 @@
                 </div>
                 <div class="flex items-end gap-2">
                     <div class="min-w-0 flex-1">
-                        <x-input name="barcode" label="Código de barras (opcional)" :value="$product->barcode" inputmode="numeric" pattern="[0-9]*" maxlength="14" />
+                        <x-input name="barcode" label="Código de barras (opcional)" :value="$product->barcode" inputmode="numeric" pattern="[0-9]*" maxlength="14" data-leitor-usb />
                     </div>
                     <x-scan-button target="#barcode" class="mb-px" />
                 </div>
