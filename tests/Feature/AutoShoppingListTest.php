@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Family;
 use App\Models\Product;
 use App\Models\ShoppingList;
+use App\Services\SmartList;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -72,5 +73,31 @@ class AutoShoppingListTest extends TestCase
         $sal->moveStock(-1, 'consumo');
 
         $this->assertSame(0, ShoppingList::count());
+    }
+
+    public function test_marcas_diferentes_do_mesmo_produto_somam_no_estoque(): void
+    {
+        // 2 de uma marca + 1 de outra = 3 em casa; mínimo 5, faltam 2.
+        $pomarola = Product::factory()->create(['name' => 'Molho de tomate', 'brand' => 'Pomarola', 'unit' => 'un', 'quantity' => 2, 'min_quantity' => 5]);
+        $fugini = Product::factory()->create(['name' => 'molho de Tomate', 'brand' => 'Fugini', 'unit' => 'un', 'quantity' => 1, 'min_quantity' => 0]);
+
+        $this->assertEquals(3, $pomarola->groupQuantity());
+        $this->assertTrue($fugini->isLow());
+
+        $lista = ShoppingList::sole();
+        $item = $lista->items()->sole();
+        $this->assertEquals(2, (float) $item->quantity);
+        $this->get('/compras/listas/'.$lista->id)->assertSee('tem 3 em casa');
+
+        // Uma sugestão só, mesmo com duas marcas.
+        $this->assertCount(0, app(SmartList::class)->suggestions());
+        $item->delete();
+        $this->assertCount(1, app(SmartList::class)->suggestions());
+
+        // Comprou mais 3 da outra marca: 6 em casa, acima do mínimo, nada a comprar.
+        $lista->addItem('Molho de tomate', 2, 'un', $pomarola);
+        $fugini->refresh()->moveStock(3, 'compra');
+        $this->assertFalse($pomarola->fresh()->isLow());
+        $this->assertNull(ShoppingList::find($lista->id));
     }
 }

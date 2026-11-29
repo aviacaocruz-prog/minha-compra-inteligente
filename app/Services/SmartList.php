@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\ShoppingList;
+use App\Models\ShoppingListItem;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
@@ -20,12 +21,14 @@ class SmartList
     {
         $emListas = $this->productsInActiveLists();
 
+        // Marcas diferentes do mesmo produto viram uma sugestão só.
         $baixo = Product::lowStock()->orderBy('name')->get()
-            ->reject(fn (Product $p) => $emListas->contains($p->id))
+            ->unique(fn (Product $p) => $p->groupKey())
+            ->reject(fn (Product $p) => $p->siblings()->contains(fn ($s) => $emListas->contains($s->id)))
             ->map(fn (Product $p) => [
                 'product' => $p,
                 'quantity' => $p->missingQuantity(),
-                'reason' => (float) $p->quantity <= 0 ? 'Acabou' : 'Abaixo do mínimo ('.qtd($p->quantity).' de '.qtd($p->min_quantity).' '.$p->unit.')',
+                'reason' => $p->groupQuantity() <= 0 ? 'Acabou' : 'Abaixo do mínimo ('.qtd($p->groupQuantity()).' de '.qtd($p->groupMin()).' '.$p->unit.')',
             ]);
 
         $vencidos = Product::whereNotNull('expires_at')
@@ -91,10 +94,18 @@ class SmartList
 
         $listas = ShoppingList::withoutGlobalScope('family')->where('family_id', $product->family_id);
 
+        $ids = $product->siblings()->pluck('id');
         $jaEsta = (clone $listas)->active()
-            ->whereHas('items', fn ($q) => $q->where('product_id', $product->id))
+            ->whereHas('items', fn ($q) => $q->whereIn('product_id', $ids))
             ->exists();
         if ($jaEsta) {
+            // Mantém a quantidade em dia com o que falta (só em lista aberta e item ainda não comprado).
+            $falta = $product->missingQuantity();
+            ShoppingListItem::whereIn('product_id', $ids)->where('checked', false)
+                ->whereHas('shoppingList', fn ($q) => $q->withoutGlobalScope('family')->where('family_id', $product->family_id)->where('status', ShoppingList::OPEN))
+                ->where('quantity', '!=', $falta)
+                ->update(['quantity' => $falta]);
+
             return false;
         }
 
@@ -122,14 +133,15 @@ class SmartList
         }
 
         $removidos = 0;
+        $ids = $product->siblings()->pluck('id');
         $listas = ShoppingList::withoutGlobalScope('family')
             ->where('family_id', $product->family_id)
             ->where('status', ShoppingList::OPEN)
-            ->whereHas('items', fn ($q) => $q->where('product_id', $product->id)->where('checked', false))
+            ->whereHas('items', fn ($q) => $q->whereIn('product_id', $ids)->where('checked', false))
             ->get();
 
         foreach ($listas as $lista) {
-            $removidos += $lista->items()->where('product_id', $product->id)->where('checked', false)->delete();
+            $removidos += $lista->items()->whereIn('product_id', $ids)->where('checked', false)->delete();
             if (! $lista->items()->exists()) {
                 $lista->delete();
             }

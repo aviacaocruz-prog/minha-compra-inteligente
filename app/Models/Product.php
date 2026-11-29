@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -49,6 +50,9 @@ class Product extends Model
     /** Quando o estoque chega ao mínimo, o produto entra sozinho na lista de compras. */
     protected static function booted(): void
     {
+        static::saved(fn () => self::forgetGroups());
+        static::deleted(fn () => self::forgetGroups());
+
         static::saving(function (Product $product) {
             if (! $product->exists || $product->isDirty('category') || $product->category === null) {
                 $product->category = $product->normalizedCategory();
@@ -98,9 +102,65 @@ class Product extends Model
         return $this->hasMany(PurchaseItem::class);
     }
 
+    /**
+     * Produtos acabando. O mesmo produto de marcas diferentes (mesmo nome e unidade)
+     * conta junto: 2 molhos de uma marca + 1 de outra = 3 em casa.
+     */
     public function scopeLowStock(Builder $query): Builder
     {
-        return $query->where('min_quantity', '>', 0)->whereColumn('quantity', '<=', 'min_quantity');
+        $ids = static::query()->get(['id', 'family_id', 'name', 'unit', 'quantity', 'min_quantity'])
+            ->groupBy(fn (Product $p) => $p->family_id.'|'.$p->groupKey())
+            ->filter(function ($grupo) {
+                $min = (float) $grupo->max(fn ($p) => (float) $p->min_quantity);
+
+                return $min > 0 && $grupo->sum(fn ($p) => (float) $p->quantity) <= $min;
+            })
+            ->flatten()->pluck('id');
+
+        return $query->whereIn($query->qualifyColumn('id'), $ids->all());
+    }
+
+    /** Chave que junta o mesmo produto de marcas diferentes: nome (sem acento/caixa) + unidade. */
+    public function groupKey(): string
+    {
+        return ShoppingList::normalize((string) $this->name).'|'.$this->unit;
+    }
+
+    /** Este produto e os de mesmo nome e unidade (outras marcas) da família. */
+    public function siblings(): Collection
+    {
+        if (! $this->family_id) {
+            return collect([$this]);
+        }
+
+        $chave = $this->groupKey();
+        $todos = self::$grupos[$this->family_id] ??= static::withoutGlobalScope('family')
+            ->where('family_id', $this->family_id)
+            ->get(['id', 'family_id', 'name', 'unit', 'quantity', 'min_quantity']);
+
+        $irmaos = $todos->filter(fn (Product $p) => $p->id !== $this->id && $p->groupKey() === $chave);
+
+        return $irmaos->push($this)->values();
+    }
+
+    /** Cache dos produtos por família durante a requisição (limpo a cada alteração). */
+    private static array $grupos = [];
+
+    public static function forgetGroups(): void
+    {
+        self::$grupos = [];
+    }
+
+    /** Quantidade em casa somando as marcas do mesmo produto. */
+    public function groupQuantity(): float
+    {
+        return (float) $this->siblings()->sum(fn ($p) => (float) $p->quantity);
+    }
+
+    /** Mínimo do produto: o maior mínimo definido entre as marcas. */
+    public function groupMin(): float
+    {
+        return (float) $this->siblings()->max(fn ($p) => (float) $p->min_quantity);
     }
 
     public function scopeExpiringSoon(Builder $query): Builder
@@ -220,14 +280,18 @@ class Product extends Model
     /** Se, antes da última alteração salva, o estoque estava no mínimo ou abaixo. */
     public function estavaBaixo(): bool
     {
-        $min = (float) $this->getOriginal('min_quantity');
+        $outros = $this->siblings()->reject(fn ($p) => $p->id === $this->id);
+        $min = max((float) $this->getOriginal('min_quantity'), (float) $outros->max(fn ($p) => (float) $p->min_quantity));
+        $qtd = (float) $this->getOriginal('quantity') + (float) $outros->sum(fn ($p) => (float) $p->quantity);
 
-        return $min > 0 && (float) $this->getOriginal('quantity') <= $min;
+        return $min > 0 && $qtd <= $min;
     }
 
     public function isLow(): bool
     {
-        return (float) $this->min_quantity > 0 && (float) $this->quantity <= (float) $this->min_quantity;
+        $min = $this->groupMin();
+
+        return $min > 0 && $this->groupQuantity() <= $min;
     }
 
     public function daysToExpire(): ?int
@@ -299,14 +363,14 @@ class Product extends Model
      */
     public function missingQuantity(): float
     {
-        $falta = max((float) $this->min_quantity - (float) $this->quantity, 0);
+        $falta = max($this->groupMin() - $this->groupQuantity(), 0);
 
         if ($falta > 0 && in_array($this->unit, ['un', 'pct', 'cx', 'dz'], true)) {
             $falta = ceil($falta);
         }
 
         if ($falta === 0.0 && $this->isLow()) {
-            $falta = in_array($this->unit, ['un', 'pct', 'cx', 'dz'], true) ? 1.0 : (float) $this->min_quantity;
+            $falta = in_array($this->unit, ['un', 'pct', 'cx', 'dz'], true) ? 1.0 : $this->groupMin();
         }
 
         return $falta;

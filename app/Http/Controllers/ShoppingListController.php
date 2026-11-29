@@ -129,8 +129,8 @@ class ShoppingListController extends Controller
             $avisos[] = "Atenção: {$item->name} também está na lista \"{$outra->name}\".";
         }
 
-        if ($produto && (float) $produto->quantity > 0 && ! $produto->isLow()) {
-            $avisos[] = 'Você ainda tem '.qtd($produto->quantity)." {$produto->unit} de {$produto->name} em casa.";
+        if ($produto && $produto->groupQuantity() > 0 && ! $produto->isLow()) {
+            $avisos[] = 'Você ainda tem '.qtd($produto->groupQuantity())." {$produto->unit} de {$produto->name} em casa.";
         }
 
         return back()->with('status', $avisos ? implode(' ', $avisos) : "{$item->name} adicionado.");

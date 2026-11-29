@@ -49,7 +49,7 @@
                                     <p class="text-xs text-slate-500">
                                         {{ qtd($item->quantity) }} {{ $item->unit }}
                                         @if ($preco !== null) · {{ $item->unit_price !== null ? 'pago' : 'último preço' }} {{ brl($preco) }} @endif
-                                        @if ($item->product) · tem {{ qtd($item->product->quantity) }} em casa @endif
+                                        @if ($item->product) · tem {{ qtd($item->product->groupQuantity()) }} em casa @endif
                                     </p>
                                 </div>
                                 @if ($list->isActive())

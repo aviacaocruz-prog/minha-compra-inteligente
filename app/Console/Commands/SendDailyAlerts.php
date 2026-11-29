@@ -35,7 +35,7 @@ class SendDailyAlerts extends Command
                     ), 1);
                 }
 
-                $baixo = (clone $produtos)->lowStock()->orderBy('name')->get();
+                $baixo = (clone $produtos)->lowStock()->orderBy('name')->get()->unique(fn (Product $p) => $p->groupKey())->values();
                 if ($baixo->isNotEmpty()) {
                     $assinatura = substr(md5($baixo->pluck('id')->implode(',')), 0, 10);
                     $enviados += (int) $notifier->send($familia, new Aviso(
