@@ -30,6 +30,7 @@ class ProductCategoryTest extends TestCase
         $this->assertSame('Leite em pó', Product::guessCategory('Leite em pó Ninho 400g'));
         $this->assertSame('Leite em pó', Product::guessCategory('LEITE EM PO integral'));
         $this->assertSame('Leite condensado', Product::guessCategory('Leite condensado Moça'));
+        $this->assertSame('Leite de coco', Product::guessCategory('Leite coco Ducoco'));
         $this->assertSame('Creme de leite', Product::guessCategory('Creme de leite Nestlé'));
         $this->assertSame('Creme dental', Product::guessCategory('Creme dental Colgate'));
         $this->assertSame('Papel higiênico', Product::guessCategory('Papel higiênico Neve'));

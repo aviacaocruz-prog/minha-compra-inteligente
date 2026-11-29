@@ -117,8 +117,10 @@ class Product extends Model
      */
     public const CATEGORIAS_COMPOSTAS = [
         'leite em po' => 'Leite em pó',
+        'leite po' => 'Leite em pó',
         'leite condensado' => 'Leite condensado',
         'leite de coco' => 'Leite de coco',
+        'leite coco' => 'Leite de coco',
         'leite fermentado' => 'Leite fermentado',
         'doce de leite' => 'Doce de leite',
         'creme de leite' => 'Creme de leite',
