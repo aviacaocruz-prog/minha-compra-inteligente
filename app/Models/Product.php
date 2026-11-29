@@ -46,6 +46,7 @@ class Product extends Model
     public const BUY_AT = [
         'mercado' => 'Mercado',
         'sacolao' => 'Sacolão / hortifrúti',
+        'acougue' => 'Açougue',
     ];
 
     public const PACKAGE_UNITS = ['g' => 'g', 'kg' => 'kg', 'ml' => 'ml', 'l' => 'L', 'un' => 'un'];

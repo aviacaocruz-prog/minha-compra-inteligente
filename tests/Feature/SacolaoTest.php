@@ -65,4 +65,16 @@ class SacolaoTest extends TestCase
         $this->assertSame([$banana->id], ShoppingList::ofKind('sacolao')->sole()->items()->pluck('product_id')->all());
         $this->assertSame('geladeira', $banana->fresh()->location);
     }
+
+    public function test_carne_vai_para_a_lista_do_acougue(): void
+    {
+        $picanha = Product::factory()->create(['name' => 'Picanha', 'location' => 'freezer', 'buy_at' => 'acougue', 'unit' => 'kg', 'quantity' => 0, 'min_quantity' => 1]);
+        Product::factory()->create(['name' => 'Arroz', 'location' => 'despensa', 'unit' => 'pct', 'quantity' => 0, 'min_quantity' => 1]);
+
+        $acougue = ShoppingList::ofKind('acougue')->sole();
+        $this->assertSame('Lista do açougue', $acougue->name);
+        $this->assertSame([$picanha->id], $acougue->items()->pluck('product_id')->all());
+        $this->assertSame(1, ShoppingList::ofKind('mercado')->sole()->items()->count());
+        $this->get('/despensa')->assertSee('Açougue');
+    }
 }

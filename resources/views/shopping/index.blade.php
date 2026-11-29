@@ -48,7 +48,7 @@
                         <form method="POST" action="{{ route('compras.listas.store') }}">
                             @csrf
                             <input type="hidden" name="kind" value="{{ $tipo }}">
-                            <button class="text-sm font-semibold text-marca-700 hover:underline">+ {{ $tipo === 'sacolao' ? 'Lista do sacolão' : 'Lista do mercado' }}</button>
+                            <button class="text-sm font-semibold text-marca-700 hover:underline">+ {{ $tipo === 'mercado' ? 'Lista do mercado' : $nomeLista }}</button>
                         </form>
                     @endif
                 @endforeach

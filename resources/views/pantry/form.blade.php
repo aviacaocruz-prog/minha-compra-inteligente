@@ -31,7 +31,7 @@
                 </div>
                 <div>
                     <x-select name="buy_at" label="Onde compra" :options="\App\Models\Product::BUY_AT" :value="$product->buy_at ?? 'mercado'" />
-                    <p class="mt-1 text-xs text-slate-500">Frutas, verduras e legumes: escolha Sacolão para irem para a lista do sacolão.</p>
+                    <p class="mt-1 text-xs text-slate-500">Cada lugar tem sua lista: frutas e verduras no Sacolão, carnes no Açougue.</p>
                 </div>
                 <div class="grid gap-4 sm:grid-cols-[1fr_8rem]">
                     <x-input name="package_size" label="Peso ou volume da embalagem (opcional)" :value="$num($product->package_size)" inputmode="decimal" placeholder="Ex.: 5" />

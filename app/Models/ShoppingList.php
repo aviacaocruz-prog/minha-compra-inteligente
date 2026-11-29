@@ -24,12 +24,13 @@ class ShoppingList extends Model
     public const KINDS = [
         'mercado' => 'Lista de compras',
         'sacolao' => 'Lista do sacolão',
+        'acougue' => 'Lista do açougue',
     ];
 
-    /** Em qual lista o produto entra: hortifrúti vai para a do sacolão. */
+    /** Em qual lista o produto entra, conforme "onde compra" (mercado, sacolão, açougue). */
     public static function kindFor(?Product $product): string
     {
-        return $product?->buy_at === 'sacolao' ? 'sacolao' : 'mercado';
+        return array_key_exists((string) $product?->buy_at, self::KINDS) ? $product->buy_at : 'mercado';
     }
 
     public function scopeOfKind(Builder $query, string $kind): Builder
