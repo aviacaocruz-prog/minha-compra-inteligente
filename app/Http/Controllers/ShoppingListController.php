@@ -217,6 +217,38 @@ class ShoppingListController extends Controller
         ]);
     }
 
+    /**
+     * Modo compras: lê o código de barras no mercado. Se o produto já é cadastrado,
+     * traz o item da lista (ou acrescenta) para o usuário digitar o preço de hoje.
+     */
+    public function scan(Request $request, ShoppingList $list): RedirectResponse
+    {
+        abort_unless($list->isActive(), 422);
+
+        $codigo = preg_replace('/\D/', '', (string) $request->input('codigo'));
+        $modo = route('compras.listas.modo', $list);
+
+        if (strlen($codigo) < 6 || strlen($codigo) > 14) {
+            return redirect($modo)->with('erro_codigo', 'Código de barras inválido. Tente ler de novo.');
+        }
+
+        $produto = Product::where('barcode', $codigo)->first();
+        if (! $produto) {
+            return redirect($modo)->with('erro_codigo', "Nenhum produto cadastrado com o código {$codigo}.")
+                ->with('codigo_novo', $codigo);
+        }
+
+        $item = $list->findSameItem($produto->name, $produto)
+            ?? $list->items()->whereIn('product_id', $produto->siblings()->pluck('id'))->first();
+
+        $novo = $item === null;
+        $item ??= $list->addItem($produto->name, 1, $produto->unit, $produto);
+
+        return redirect($modo.'#item-'.$item->id)
+            ->with('destaque', $item->id)
+            ->with('status', $novo ? "{$produto->name} adicionado à lista. Digite o preço de hoje." : "{$produto->name} encontrado na lista. Digite o preço de hoje.");
+    }
+
     public function pause(ShoppingList $list): RedirectResponse
     {
         if ($list->status === ShoppingList::SHOPPING) {

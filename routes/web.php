@@ -89,6 +89,7 @@ Route::middleware('auth')->group(function () {
             Route::patch('/compras/listas/{list}/itens/{item}', [ShoppingListController::class, 'updateItem'])->name('compras.listas.itens.update');
             Route::delete('/compras/listas/{list}/itens/{item}', [ShoppingListController::class, 'removeItem'])->name('compras.listas.itens.destroy');
             Route::get('/compras/listas/{list}/modo-compras', [ShoppingListController::class, 'shoppingMode'])->name('compras.listas.modo');
+            Route::post('/compras/listas/{list}/codigo', [ShoppingListController::class, 'scan'])->name('compras.listas.codigo');
             Route::post('/compras/listas/{list}/pausar', [ShoppingListController::class, 'pause'])->name('compras.listas.pausar');
             Route::post('/compras/listas/{list}/finalizar', [ShoppingListController::class, 'finish'])->name('compras.listas.finalizar');
         });

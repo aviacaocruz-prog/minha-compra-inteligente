@@ -163,4 +163,30 @@ class ShoppingTest extends TestCase
         $this->post('/compras/estabelecimentos', ['name' => 'Sacolão', 'type' => 'sacolao'])->assertSessionHas('status');
         $this->post('/compras/estabelecimentos', ['name' => 'sacolão', 'type' => 'sacolao'])->assertSessionHasErrors('name');
     }
+
+    public function test_modo_compras_acha_produto_pelo_codigo_de_barras(): void
+    {
+        $molho = Product::factory()->create(['name' => 'Molho de tomate', 'barcode' => '7896036090244', 'unit' => 'un', 'quantity' => 5, 'min_quantity' => 0, 'last_price' => 3.49]);
+        $lista = ShoppingList::create(['name' => 'Mercado', 'status' => ShoppingList::SHOPPING]);
+        $jaNaLista = $lista->addItem('Molho de tomate', 2, 'un', $molho);
+
+        // Já está na lista: não duplica, destaca o item.
+        $this->post("/compras/listas/{$lista->id}/codigo", ['codigo' => '7896036090244'])
+            ->assertRedirect(route('compras.listas.modo', $lista).'#item-'.$jaNaLista->id)
+            ->assertSessionHas('destaque', $jaNaLista->id);
+        $this->assertSame(1, $lista->items()->count());
+
+        // Não está: entra com quantidade 1 e mostra o último preço pago.
+        $jaNaLista->delete();
+        $this->post("/compras/listas/{$lista->id}/codigo", ['codigo' => '7896036090244'])->assertSessionHas('destaque');
+        $item = $lista->items()->sole();
+        $this->assertSame($molho->id, $item->product_id);
+        $this->assertEquals(1, (float) $item->quantity);
+        $this->get(route('compras.listas.modo', $lista))->assertSee('Última vez: R$ 3,49')->assertSee('data-destaque', false);
+
+        // Código desconhecido: avisa e oferece cadastrar.
+        $this->post("/compras/listas/{$lista->id}/codigo", ['codigo' => '7890000000000'])
+            ->assertSessionHas('erro_codigo', fn ($m) => str_contains($m, '7890000000000'));
+        $this->get(route('compras.listas.modo', $lista))->assertSee('Cadastrar produto');
+    }
 }
