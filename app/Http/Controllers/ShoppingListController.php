@@ -45,14 +45,16 @@ class ShoppingListController extends Controller
 
     public function generate(Request $request, SmartList $smart): RedirectResponse
     {
+        // Sem lista escolhida, completa a lista que já existe em vez de criar outra.
         $destino = $request->filled('list_id')
             ? ShoppingList::active()->findOrFail($request->integer('list_id'))
-            : null;
+            : (ShoppingList::where('status', ShoppingList::OPEN)->latest('id')->first()
+                ?? ShoppingList::where('status', ShoppingList::SHOPPING)->latest('id')->first());
 
         [$list, $quantos] = $smart->generate($destino, $request->user()->id);
 
         if ($quantos === 0) {
-            if (! $destino) {
+            if (! $destino && $list->items()->doesntExist()) {
                 $list->delete();
             }
 

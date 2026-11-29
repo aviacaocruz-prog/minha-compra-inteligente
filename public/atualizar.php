@@ -62,7 +62,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 ['config:clear', []],
                 ['migrate', ['--force' => true]],
                 ['config:cache', []],
-                ['route:cache', []],
+                ['route:clear', []], // sem cache de rotas: telas novas funcionam mesmo sem rodar esta página
                 ['view:clear', []],
                 ['view:cache', []],
             ] as [$comando, $args]) {

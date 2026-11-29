@@ -102,14 +102,16 @@ class SmartList
             // Mantém a quantidade em dia com o que falta (só em lista aberta e item ainda não comprado).
             $falta = $product->missingQuantity();
             ShoppingListItem::whereIn('product_id', $ids)->where('checked', false)
-                ->whereHas('shoppingList', fn ($q) => $q->withoutGlobalScope('family')->where('family_id', $product->family_id)->where('status', ShoppingList::OPEN))
+                ->whereHas('shoppingList', fn ($q) => $q->withoutGlobalScope('family')->where('family_id', $product->family_id)->whereIn('status', [ShoppingList::OPEN, ShoppingList::SHOPPING]))
                 ->where('quantity', '!=', $falta)
                 ->update(['quantity' => $falta]);
 
             return false;
         }
 
+        // Uma lista só: a aberta mais recente; se não houver, a que está em compra; senão, uma nova.
         $lista = (clone $listas)->where('status', ShoppingList::OPEN)->latest('id')->first()
+            ?? (clone $listas)->where('status', ShoppingList::SHOPPING)->latest('id')->first()
             ?? ShoppingList::create([
                 'family_id' => $product->family_id,
                 'name' => 'Lista de '.now()->format('d/m'),
