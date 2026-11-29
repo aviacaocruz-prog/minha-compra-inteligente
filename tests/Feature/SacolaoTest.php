@@ -22,7 +22,7 @@ class SacolaoTest extends TestCase
 
     public function test_hortifruti_vai_para_a_lista_do_sacolao_separada(): void
     {
-        $tomate = Product::factory()->create(['name' => 'Tomate', 'location' => 'hortifruti', 'unit' => 'kg', 'quantity' => 0.2, 'min_quantity' => 1]);
+        $tomate = Product::factory()->create(['name' => 'Tomate', 'location' => 'geladeira', 'buy_at' => 'sacolao', 'unit' => 'kg', 'quantity' => 0.2, 'min_quantity' => 1]);
         $arroz = Product::factory()->create(['name' => 'Arroz', 'location' => 'despensa', 'unit' => 'pct', 'quantity' => 0, 'min_quantity' => 1]);
 
         $sacolao = ShoppingList::ofKind('sacolao')->sole();
@@ -38,7 +38,7 @@ class SacolaoTest extends TestCase
 
     public function test_lista_mostra_onde_foi_mais_barato_pelas_notas(): void
     {
-        $tomate = Product::factory()->create(['name' => 'Tomate', 'location' => 'hortifruti', 'unit' => 'kg', 'quantity' => 0, 'min_quantity' => 1]);
+        $tomate = Product::factory()->create(['name' => 'Tomate', 'location' => 'geladeira', 'buy_at' => 'sacolao', 'unit' => 'kg', 'quantity' => 0, 'min_quantity' => 1]);
         foreach ([['Sacolão do Zé', 7.99, 10], ['Hortifrúti Bom Preço', 5.49, 3]] as [$loja, $preco, $dias]) {
             $store = Store::create(['name' => $loja, 'type' => 'sacolao']);
             $compra = Purchase::create(['store_id' => $store->id, 'purchased_at' => now()->subDays($dias), 'total' => $preco, 'source' => 'nfce']);
@@ -50,5 +50,19 @@ class SacolaoTest extends TestCase
             ->assertSee('Mais barato: R$ 5,49/kg em Hortifrúti Bom Preço', false);
         $this->get(route('compras.listas.modo', $sacolao))->assertOk()
             ->assertSee('Mais barato: R$ 5,49 em Hortifrúti Bom Preço', false);
+    }
+
+    public function test_trocar_onde_compra_muda_de_lista(): void
+    {
+        $banana = Product::factory()->create(['name' => 'Banana', 'location' => 'geladeira', 'unit' => 'dz', 'quantity' => 0, 'min_quantity' => 1]);
+        $this->assertSame(1, ShoppingList::ofKind('mercado')->sole()->items()->count());
+
+        $this->put('/despensa/produtos/'.$banana->id, [
+            'name' => 'Banana', 'location' => 'geladeira', 'buy_at' => 'sacolao', 'unit' => 'dz', 'quantity' => '0', 'min_quantity' => '1',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(0, ShoppingList::ofKind('mercado')->count(), 'lista do mercado vazia foi apagada');
+        $this->assertSame([$banana->id], ShoppingList::ofKind('sacolao')->sole()->items()->pluck('product_id')->all());
+        $this->assertSame('geladeira', $banana->fresh()->location);
     }
 }

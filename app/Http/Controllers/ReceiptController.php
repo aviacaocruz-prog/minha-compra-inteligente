@@ -151,7 +151,7 @@ class ReceiptController extends Controller
             'lojas' => Store::orderBy('name')->pluck('name'),
             'somaItens' => round($itens->sum('total'), 2),
             // Nota de sacolão: produtos novos já vão para Hortifrúti (e para a lista do sacolão).
-            'localPadrao' => $this->isProduceStore($rascunho['store'] ?? null) ? 'hortifruti' : 'despensa',
+            'localPadrao' => $this->isProduceStore($rascunho['store'] ?? null) ? 'geladeira' : 'despensa',
         ]);
     }
 
@@ -219,7 +219,9 @@ class ReceiptController extends Controller
             return redirect()->route('compras')->withErrors(['code' => 'Este cupom já foi lançado.']);
         }
 
-        $purchase = DB::transaction(function () use ($data, $linhas, $rascunho, $chave, $request) {
+        $doSacolao = $this->isProduceStore($data['store_name'] ?? null);
+
+        $purchase = DB::transaction(function () use ($data, $linhas, $rascunho, $chave, $request, $doSacolao) {
             $store = Store::findOrCreateByName($data['store_name'] ?? null);
             if ($store && ! $store->cnpj && ! empty($rascunho['cnpj'])) {
                 $store->update(['cnpj' => $rascunho['cnpj']]);
@@ -252,6 +254,7 @@ class ReceiptController extends Controller
                     $produto = Product::create([
                         'name' => mb_convert_case(mb_strtolower(trim($l['name'])), MB_CASE_TITLE),
                         'location' => $l['local'] ?? 'despensa',
+                        'buy_at' => $doSacolao ? 'sacolao' : 'mercado',
                         'unit' => $unidade,
                         'quantity' => 0,
                         'min_quantity' => 0,

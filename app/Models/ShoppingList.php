@@ -29,7 +29,7 @@ class ShoppingList extends Model
     /** Em qual lista o produto entra: hortifrúti vai para a do sacolão. */
     public static function kindFor(?Product $product): string
     {
-        return $product?->location === 'hortifruti' ? 'sacolao' : 'mercado';
+        return $product?->buy_at === 'sacolao' ? 'sacolao' : 'mercado';
     }
 
     public function scopeOfKind(Builder $query, string $kind): Builder

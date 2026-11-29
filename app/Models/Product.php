@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 #[Fillable([
-    'name', 'category', 'brand', 'location', 'unit', 'quantity', 'min_quantity', 'package_size', 'package_unit',
+    'name', 'category', 'brand', 'location', 'buy_at', 'unit', 'quantity', 'min_quantity', 'package_size', 'package_unit',
     'barcode', 'expires_at', 'frozen_at', 'last_price', 'last_store_id', 'photo_path', 'notes', 'family_id',
 ])]
 class Product extends Model
@@ -27,7 +27,6 @@ class Product extends Model
         'despensa' => 'Despensa',
         'geladeira' => 'Geladeira',
         'freezer' => 'Freezer',
-        'hortifruti' => 'Hortifrúti (sacolão)',
         'limpeza' => 'Limpeza',
         'higiene' => 'Higiene',
     ];
@@ -41,6 +40,12 @@ class Product extends Model
         'g' => 'g',
         'l' => 'litro',
         'ml' => 'ml',
+    ];
+
+    /** Onde a família costuma comprar: define em qual lista o produto entra. */
+    public const BUY_AT = [
+        'mercado' => 'Mercado',
+        'sacolao' => 'Sacolão / hortifrúti',
     ];
 
     public const PACKAGE_UNITS = ['g' => 'g', 'kg' => 'kg', 'ml' => 'ml', 'l' => 'L', 'un' => 'un'];
@@ -63,6 +68,13 @@ class Product extends Model
         static::created(fn (Product $product) => app(SmartList::class)->addIfLow($product));
 
         static::updated(function (Product $product) {
+            if ($product->wasChanged('buy_at')) {
+                // Mudou de mercado para sacolão (ou o contrário): troca de lista.
+                app(SmartList::class)->moveToRightList($product);
+
+                return;
+            }
+
             if (! $product->wasChanged(['quantity', 'min_quantity'])) {
                 return;
             }

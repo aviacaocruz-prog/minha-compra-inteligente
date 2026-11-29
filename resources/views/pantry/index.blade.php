@@ -92,7 +92,7 @@
                         <span class="min-w-0">
                             <span class="block truncate font-semibold text-slate-900">{{ $p->name }}</span>
                             <span class="block truncate text-xs text-slate-500">
-                                {{ collect([$p->brand, $p->packageLabel(), $local ? null : $p->locationLabel()])->filter()->join(' · ') ?: $p->locationLabel() }}
+                                {{ collect([$p->brand, $p->packageLabel(), $local ? null : $p->locationLabel(), $p->buy_at === 'sacolao' ? 'Sacolão' : null])->filter()->join(' · ') ?: $p->locationLabel() }}
                             </span>
                             <span class="mt-1 flex flex-wrap gap-1"><x-product-badges :product="$p" /></span>
                         </span>

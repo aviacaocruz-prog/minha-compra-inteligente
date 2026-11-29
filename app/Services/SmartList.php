@@ -169,4 +169,25 @@ class SmartList
 
         return $entraram;
     }
+
+    /** Tira o produto (ainda não comprado) das listas do outro tipo e põe na certa, se estiver no mínimo. */
+    public function moveToRightList(Product $product): void
+    {
+        $tipo = ShoppingList::kindFor($product);
+        $ids = $product->siblings()->pluck('id');
+
+        ShoppingList::withoutGlobalScope('family')
+            ->where('family_id', $product->family_id)
+            ->active()
+            ->where('kind', '!=', $tipo)
+            ->get()
+            ->each(function (ShoppingList $lista) use ($ids) {
+                $lista->items()->whereIn('product_id', $ids)->where('checked', false)->delete();
+                if ($lista->status === ShoppingList::OPEN && ! $lista->items()->exists()) {
+                    $lista->delete();
+                }
+            });
+
+        $this->addIfLow($product);
+    }
 }
