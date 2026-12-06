@@ -28,9 +28,12 @@ class ReceiptController extends Controller
 {
     private const SESSAO = 'cupom_rascunho';
 
-    public function create(Assistant $ia): View
+    public function create(Request $request, Assistant $ia): View
     {
-        return view('receipts.create', ['iaAtiva' => $ia->enabled()]);
+        return view('receipts.create', [
+            'iaAtiva' => $ia->enabled(),
+            'colarUrl' => $request->session()->get('cupom_colar_url'),
+        ]);
     }
 
     /**
@@ -103,6 +106,14 @@ class ReceiptController extends Controller
             return back()->withErrors(['url' => 'Este cupom já foi lançado.']);
         }
 
+        // Site com "Não sou um robô" (Minas Gerais): a pessoa abre a nota e cola o texto aqui.
+        if (! empty($dados['captcha'])) {
+            session(['cupom_colar_url' => $url]);
+
+            return redirect()->route('compras.cupom')->with('status', 'O site da Fazenda do seu estado pede "Não sou um robô" antes de mostrar a nota. Siga os passos abaixo para colar os itens.');
+        }
+        unset($dados['captcha']);
+
         // Layout de estado que o app não conhece: pede à IA para ler o texto da página.
         $pelaIa = false;
         if ($dados['items'] === [] && ($dados['text'] ?? '') !== '' && $ia->enabled()) {
@@ -128,6 +139,55 @@ class ReceiptController extends Controller
         };
 
         return redirect()->route('compras.cupom.revisar')->with('status', $mensagem);
+    }
+
+    /**
+     * Texto da nota copiado do site da Fazenda (Selecionar tudo + Copiar), para sites com reCAPTCHA.
+     */
+    public function paste(Request $request, NfceReader $reader, Assistant $ia): RedirectResponse
+    {
+        $request->validate(['texto' => ['required', 'string', 'max:100000']], [
+            'texto.required' => 'Cole aqui o texto da página da nota.',
+        ]);
+
+        $texto = (string) $request->input('texto');
+        $dados = $reader->parseText($texto);
+        $url = (string) $request->session()->get('cupom_colar_url', '');
+        $dados['access_key'] ??= $url !== '' ? $reader->accessKey($url) : null;
+
+        if ($dados['access_key'] && ($existente = Purchase::where('access_key', $dados['access_key'])->first())) {
+            $request->session()->forget('cupom_colar_url');
+
+            return redirect()->route('compras.compras.show', $existente)->with('status', 'Este cupom já foi lançado. Nada foi duplicado.');
+        }
+
+        $pelaIa = false;
+        if ($dados['items'] === [] && $ia->enabled()) {
+            @set_time_limit(180);
+            try {
+                $lido = $ia->json(Prompts::receiptPage(mb_substr($texto, 0, 60000)), Schemas::receipt(), [], 16000);
+                $dados['items'] = $this->cleanAiItems($lido['items'] ?? []);
+                $dados['store'] ??= isset($lido['store']) ? mb_substr(trim((string) $lido['store']), 0, 80) : null;
+                $dados['total'] ??= isset($lido['total']) ? round((float) $lido['total'], 2) : null;
+                $pelaIa = $dados['items'] !== [];
+            } catch (RuntimeException) {
+                // segue para a mensagem abaixo
+            }
+        }
+
+        if ($dados['items'] === []) {
+            return back()->withInput()->withErrors(['texto' => 'Não encontrei produtos nesse texto. Confira se a lista de produtos da nota estava aberta na tela quando você copiou.']);
+        }
+
+        if ($dados['date'] instanceof Carbon && $dados['date']->isFuture()) {
+            $dados['date'] = null;
+        }
+        $dados['source'] = 'nfce';
+        $dados['date'] ??= now();
+        $request->session()->forget('cupom_colar_url');
+        $this->saveDraft($dados);
+
+        return redirect()->route('compras.cupom.revisar')->with('status', count($dados['items']).' itens lidos'.($pelaIa ? ' (com ajuda da IA)' : '').'. Confira com o cupom antes de salvar.');
     }
 
     public function manual(): RedirectResponse
