@@ -5,8 +5,11 @@ namespace Tests\Feature;
 use App\Models\Family;
 use App\Models\Product;
 use App\Models\Purchase;
+use App\Services\Ai\Assistant;
+use App\Services\Nfce\NfceReader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Tests\Fakes\FakeAssistant;
 use Tests\TestCase;
 
 class ReceiptTest extends TestCase
@@ -138,5 +141,39 @@ class ReceiptTest extends TestCase
 
         $this->assertSame('2.000', $produtoAlheio->fresh()->quantity);
         $this->assertNull(Purchase::first()->items()->first()->product_id);
+    }
+
+    public function test_le_cupom_de_minas_gerais(): void
+    {
+        Http::fake(['*.gov.br/*' => Http::response(file_get_contents(base_path('tests/Fixtures/nfce-mg.html')))]);
+
+        $dados = app(NfceReader::class)->read('https://portalsped.fazenda.mg.gov.br/portalnfce/sistema/qrcode.xhtml?p=31261212345678000190650010001234561001234567|2|1|1|ABCDEF');
+
+        $this->assertSame('SUPERMERCADO EXEMPLO LTDA', $dados['store']);
+        $this->assertSame('12345678000190', $dados['cnpj']);
+        $this->assertSame('2026-12-06 10:22', $dados['date']->format('Y-m-d H:i'));
+        $this->assertSame(54.05, $dados['total']);
+        $this->assertSame('31261212345678000190650010001234561001234567', $dados['access_key']);
+        $this->assertCount(2, $dados['items']);
+        $this->assertSame(['name' => 'BANANA PRATA KG', 'code' => '2001', 'quantity' => 0.85, 'unit' => 'kg', 'unit_price' => 5.0, 'total' => 4.25], $dados['items'][0]);
+        $this->assertSame(['name' => 'ARROZ TIPO 1 5KG', 'code' => '7896006716112', 'quantity' => 2.0, 'unit' => 'un', 'unit_price' => 24.9, 'total' => 49.8], $dados['items'][1]);
+    }
+
+    public function test_layout_desconhecido_usa_a_ia_no_texto_da_pagina(): void
+    {
+        Http::fake(['*.gov.br/*' => Http::response('<html><body><div>Mercado Novo</div><div>FEIJAO CARIOCA 1KG 1 UN 8,99</div></body></html>')]);
+        $fake = new FakeAssistant([[
+            'legivel' => true, 'store' => 'Mercado Novo', 'cnpj' => null, 'date' => null, 'total' => 8.99,
+            'items' => [['name' => 'FEIJAO CARIOCA 1KG', 'code' => null, 'quantity' => 1, 'unit' => 'un', 'unit_price' => 8.99, 'total' => 8.99]],
+        ]]);
+        $this->app->instance(Assistant::class, $fake);
+
+        $this->post('/compras/cupom/ler', ['url' => 'https://www.sefaz.xx.gov.br/nfce?p=12345678901234567890123456789012345678901234|2|1'])
+            ->assertRedirect(route('compras.cupom.revisar'))
+            ->assertSessionHas('status', fn ($m) => str_contains($m, 'com ajuda da IA'));
+
+        $this->assertStringContainsString('FEIJAO CARIOCA 1KG 1 UN 8,99', $fake->chamadas[0]['instrucoes']);
+        $this->assertSame(0, $fake->chamadas[0]['arquivos']);
+        $this->get(route('compras.cupom.revisar'))->assertSee('FEIJAO CARIOCA 1KG');
     }
 }

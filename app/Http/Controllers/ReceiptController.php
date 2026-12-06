@@ -54,16 +54,7 @@ class ReceiptController extends Controller
             return back()->withErrors(['foto' => $e->getMessage()]);
         }
 
-        $itens = collect($lido['items'] ?? [])
-            ->filter(fn ($i) => trim((string) ($i['name'] ?? '')) !== '' && (float) ($i['quantity'] ?? 0) > 0 && (float) ($i['unit_price'] ?? -1) >= 0)
-            ->map(fn ($i) => [
-                'name' => mb_substr(trim($i['name']), 0, 120),
-                'code' => $i['code'] ?? null,
-                'quantity' => round((float) $i['quantity'], 3),
-                'unit' => array_key_exists($i['unit'] ?? '', Product::UNITS) ? $i['unit'] : 'un',
-                'unit_price' => round((float) $i['unit_price'], 2),
-                'total' => round((float) ($i['total'] ?? 0), 2),
-            ])->values()->all();
+        $itens = $this->cleanAiItems($lido['items'] ?? []);
 
         if (empty($lido['legivel']) && $itens === []) {
             return back()->withErrors(['foto' => 'Não consegui ler um cupom nesta foto. Tente com mais luz, sem dobras e com o cupom inteiro no quadro.']);
@@ -90,7 +81,7 @@ class ReceiptController extends Controller
         return redirect()->route('compras.cupom.revisar')->with('status', count($itens).' itens lidos da foto. Confira com o cupom antes de salvar: a leitura pode errar.');
     }
 
-    public function read(Request $request, NfceReader $reader): RedirectResponse
+    public function read(Request $request, NfceReader $reader, Assistant $ia): RedirectResponse
     {
         $request->validate(['url' => ['required', 'string', 'max:1000']], [], ['url' => 'o endereço do QR Code']);
 
@@ -112,11 +103,29 @@ class ReceiptController extends Controller
             return back()->withErrors(['url' => 'Este cupom já foi lançado.']);
         }
 
+        // Layout de estado que o app não conhece: pede à IA para ler o texto da página.
+        $pelaIa = false;
+        if ($dados['items'] === [] && ($dados['text'] ?? '') !== '' && $ia->enabled()) {
+            @set_time_limit(180);
+            try {
+                $lido = $ia->json(Prompts::receiptPage($dados['text']), Schemas::receipt(), [], 16000);
+                $dados['items'] = $this->cleanAiItems($lido['items'] ?? []);
+                $dados['store'] ??= isset($lido['store']) ? mb_substr(trim((string) $lido['store']), 0, 80) : null;
+                $dados['total'] ??= isset($lido['total']) ? round((float) $lido['total'], 2) : null;
+                $pelaIa = $dados['items'] !== [];
+            } catch (RuntimeException) {
+                // segue para o lançamento manual
+            }
+        }
+        unset($dados['text']);
+
         $this->saveDraft($dados);
 
-        $mensagem = count($dados['items'])
-            ? count($dados['items']).' itens lidos. Confira antes de salvar.'
-            : 'Não consegui ler os itens deste cupom (o site do seu estado usa outro formato). Você pode lançar os itens abaixo.';
+        $mensagem = match (true) {
+            $pelaIa => count($dados['items']).' itens lidos (com ajuda da IA). Confira com o cupom antes de salvar.',
+            count($dados['items']) > 0 => count($dados['items']).' itens lidos. Confira antes de salvar.',
+            default => 'Não consegui ler os itens deste cupom (o site do seu estado usa outro formato). Você pode lançar os itens abaixo ou usar "Foto do cupom".',
+        };
 
         return redirect()->route('compras.cupom.revisar')->with('status', $mensagem);
     }
@@ -312,6 +321,21 @@ class ReceiptController extends Controller
     /**
      * @param  array<string, mixed>  $dados
      */
+    /** Itens devolvidos pela IA, validados e no formato do rascunho. */
+    private function cleanAiItems(array $itens): array
+    {
+        return collect($itens)
+            ->filter(fn ($i) => trim((string) ($i['name'] ?? '')) !== '' && (float) ($i['quantity'] ?? 0) > 0 && (float) ($i['unit_price'] ?? -1) >= 0)
+            ->map(fn ($i) => [
+                'name' => mb_substr(trim($i['name']), 0, 120),
+                'code' => $i['code'] ?? null,
+                'quantity' => round((float) $i['quantity'], 3),
+                'unit' => array_key_exists($i['unit'] ?? '', Product::UNITS) ? $i['unit'] : 'un',
+                'unit_price' => round((float) $i['unit_price'], 2),
+                'total' => round((float) ($i['total'] ?? 0), 2),
+            ])->values()->all();
+    }
+
     private function saveDraft(array $dados): void
     {
         $dados['date'] = $dados['date'] instanceof Carbon ? $dados['date']->toIso8601String() : $dados['date'];
