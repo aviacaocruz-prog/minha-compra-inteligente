@@ -233,8 +233,8 @@ class AiFeaturesTest extends TestCase
 
         $this->get('/despensa/receitas/'.$receita->id)->assertOk()->assertSee('Pôr 1 item na lista');
         $this->post('/despensa/receitas/'.$receita->id.'/lista')->assertSessionHas('status');
-        // Frango está no mínimo e já entrou sozinho na lista; a receita só acrescenta o que falta.
-        $this->assertEqualsCanonicalizing(['Frango', 'Cebola'], ShoppingList::sole()->items()->pluck('name')->all());
+        // Frango está no mínimo (não abaixo), então não entra sozinho; a receita só acrescenta o que falta.
+        $this->assertEqualsCanonicalizing(['Cebola'], ShoppingList::sole()->items()->pluck('name')->all());
     }
 
     public function test_receita_manual_reconhece_ingredientes_da_despensa(): void

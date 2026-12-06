@@ -127,7 +127,7 @@ class Product extends Model
             ->filter(function ($grupo) {
                 $min = (float) $grupo->max(fn ($p) => (float) $p->min_quantity);
 
-                return $min > 0 && $grupo->sum(fn ($p) => (float) $p->quantity) <= $min;
+                return $min > 0 && $grupo->sum(fn ($p) => (float) $p->quantity) < $min;
             })
             ->flatten()->pluck('id');
 
@@ -291,21 +291,21 @@ class Product extends Model
         return $existente ?? self::tidyCategory($informada);
     }
 
-    /** Se, antes da última alteração salva, o estoque estava no mínimo ou abaixo. */
+    /** Se, antes da última alteração salva, o estoque estava abaixo do mínimo. */
     public function estavaBaixo(): bool
     {
         $outros = $this->siblings()->reject(fn ($p) => $p->id === $this->id);
         $min = max((float) $this->getOriginal('min_quantity'), (float) $outros->max(fn ($p) => (float) $p->min_quantity));
         $qtd = (float) $this->getOriginal('quantity') + (float) $outros->sum(fn ($p) => (float) $p->quantity);
 
-        return $min > 0 && $qtd <= $min;
+        return $min > 0 && $qtd < $min;
     }
 
     public function isLow(): bool
     {
         $min = $this->groupMin();
 
-        return $min > 0 && $this->groupQuantity() <= $min;
+        return $min > 0 && $this->groupQuantity() < $min;
     }
 
     public function daysToExpire(): ?int

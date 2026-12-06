@@ -68,7 +68,7 @@ class ShoppingListController extends Controller
             }
 
             return redirect()->route('compras.listas.show', $list)
-                ->with('status', $quantos === 0 ? 'A lista já tem tudo que está no mínimo.' : ($quantos === 1 ? '1 item adicionado pelo estoque.' : "{$quantos} itens adicionados pelo estoque."));
+                ->with('status', $quantos === 0 ? 'A lista já tem tudo que está abaixo do mínimo.' : ($quantos === 1 ? '1 item adicionado pelo estoque.' : "{$quantos} itens adicionados pelo estoque."));
         }
 
         $destino = ShoppingList::active()->findOrFail($request->integer('list_id'));

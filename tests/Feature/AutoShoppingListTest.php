@@ -28,7 +28,11 @@ class AutoShoppingListTest extends TestCase
         $leite = Product::factory()->create(['name' => 'Leite', 'unit' => 'un', 'quantity' => 3, 'min_quantity' => 2]);
         $this->assertSame(0, ShoppingList::count());
 
-        // Consumo pelo app: 3 -> 2 (igual ao mínimo).
+        // Consumo pelo app: 3 -> 2 (igual ao mínimo): ainda não entra na lista.
+        $this->post("/despensa/produtos/{$leite->id}/movimentar", ['tipo' => 'consumo', 'quantidade' => '1'])->assertRedirect();
+        $this->assertSame(0, ShoppingList::count());
+
+        // 2 -> 1 (abaixo do mínimo): entra.
         $this->post("/despensa/produtos/{$leite->id}/movimentar", ['tipo' => 'consumo', 'quantidade' => '1'])
             ->assertRedirect()
             ->assertSessionHas('status', fn ($m) => str_contains($m, 'lista de compras'));
@@ -38,6 +42,7 @@ class AutoShoppingListTest extends TestCase
         $item = $lista->items()->sole();
         $this->assertSame($leite->id, $item->product_id);
         $this->assertEquals(1, (float) $item->quantity);
+        $this->get('/compras')->assertOk();
 
         // Consumir mais não duplica o item.
         $leite->refresh()->moveStock(-1, 'consumo');
@@ -50,7 +55,7 @@ class AutoShoppingListTest extends TestCase
         $aberta->addItem('Pão', 1);
         ShoppingList::create(['name' => 'Mercado agora', 'status' => ShoppingList::SHOPPING]);
 
-        $arroz = Product::factory()->create(['name' => 'Arroz', 'unit' => 'pct', 'quantity' => 2, 'min_quantity' => 1]);
+        $arroz = Product::factory()->create(['name' => 'Arroz', 'unit' => 'pct', 'quantity' => 1, 'min_quantity' => 1]);
         $arroz->moveStock(-1, 'consumo');
 
         $this->assertEqualsCanonicalizing(['Pão', 'Arroz'], $aberta->items()->pluck('name')->all());
@@ -122,5 +127,19 @@ class AutoShoppingListTest extends TestCase
         $this->post('/compras/listas')->assertRedirect(route('compras.listas.show', $lista));
         $this->get('/compras');
         $this->assertSame(1, ShoppingList::count());
+    }
+
+    public function test_atualizacao_tira_da_lista_o_que_esta_exatamente_no_minimo(): void
+    {
+        $lista = ShoppingList::create(['name' => 'Lista de compras']);
+        $cafe = Product::factory()->create(['name' => 'Café', 'unit' => 'un', 'quantity' => 2, 'min_quantity' => 2]);
+        $acucar = Product::factory()->create(['name' => 'Açúcar', 'unit' => 'un', 'quantity' => 0, 'min_quantity' => 1]);
+        $lista->addItem('Café', 1, 'un', $cafe);
+        $lista->addItem('Açúcar', 1, 'un', $acucar);
+        $lista->addItem('Pilhas', 1);
+
+        (require database_path('migrations/2026_12_06_100000_remove_items_at_minimum_from_lists.php'))->up();
+
+        $this->assertEqualsCanonicalizing(['Açúcar', 'Pilhas'], $lista->items()->pluck('name')->all());
     }
 }

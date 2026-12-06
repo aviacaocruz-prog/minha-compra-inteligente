@@ -82,7 +82,7 @@ class SmartList
     }
 
     /**
-     * Coloca o produto na lista de compras assim que o estoque chega ao mínimo (ou abaixo).
+     * Coloca o produto na lista de compras assim que o estoque fica abaixo do mínimo.
      * Não repete se ele já está em alguma lista aberta. Usa a lista aberta mais recente
      * (nunca a que está em compra no mercado) ou cria uma nova.
      */
@@ -129,7 +129,7 @@ class SmartList
     }
 
     /**
-     * Quando o produto volta a ter estoque acima do mínimo, tira da lista os itens dele
+     * Quando o produto volta ao mínimo ou acima, tira da lista os itens dele
      * que ainda não foram comprados (só em listas abertas, nunca na que está em compra).
      */
     public function removeIfRestocked(Product $product): int
@@ -157,7 +157,7 @@ class SmartList
     }
 
     /**
-     * Garante que tudo que está no mínimo (ou abaixo) esteja na lista da família,
+     * Garante que tudo que está abaixo do mínimo esteja na lista da família,
      * mesmo o que já estava baixo antes. Chamado ao abrir as telas de compras e o painel.
      */
     public function sync(): int
