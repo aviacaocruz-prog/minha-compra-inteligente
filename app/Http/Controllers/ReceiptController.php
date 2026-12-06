@@ -265,6 +265,7 @@ class ReceiptController extends Controller
             'items.*.unit_price' => ['nullable', 'string', 'max:16'],
             'items.*.destino' => ['nullable', 'string', 'max:20'],
             'items.*.local' => ['nullable', Rule::in(array_keys(Product::LOCATIONS))],
+            'items.*.code' => ['nullable', 'string', 'max:32'],
         ], [
             'items.required' => 'Inclua pelo menos um item.',
         ], ['purchased_at' => 'a data da compra']);
@@ -337,6 +338,7 @@ class ReceiptController extends Controller
                         'location' => $l['local'] ?? 'despensa',
                         'buy_at' => $tipoLoja,
                         'unit' => $unidade,
+                        'barcode' => Product::gtin($l['code'] ?? null),
                         'quantity' => 0,
                         'min_quantity' => 0,
                     ]);
@@ -356,7 +358,12 @@ class ReceiptController extends Controller
 
                 if ($produto) {
                     $produto->moveStock($l['qtd'], 'compra', 'Cupom'.($store ? ' de '.$store->name : ''));
-                    $produto->forceFill(['last_price' => $l['preco'], 'last_store_id' => $store?->id])->save();
+                    $extra = [];
+                    // Produto que já existia sem código: aproveita o código de barras da nota.
+                    if (! $produto->barcode && ($gtin = Product::gtin($l['code'] ?? null))) {
+                        $extra['barcode'] = $gtin;
+                    }
+                    $produto->forceFill(['last_price' => $l['preco'], 'last_store_id' => $store?->id] + $extra)->save();
                 }
             }
 

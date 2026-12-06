@@ -8,6 +8,7 @@
         'unit_price' => number_format($i['unit_price'], 2, ',', '.'),
         'destino' => $i['match'] ? (string) $i['match'] : 'novo',
         'local' => 'despensa',
+        'code' => \App\Models\Product::gtin($i['code'] ?? null),
     ]);
     // Linhas em branco para lançar à mão.
     $extras = $linhas->isEmpty() ? 5 : 2;
@@ -44,12 +45,14 @@
                         <input type="checkbox" name="items[{{ $i }}][incluir]" value="1" class="incluir mt-3 size-5 shrink-0 accent-marca-600" @checked(!empty($l['incluir'])) aria-label="Incluir item">
                         <div class="grid min-w-0 flex-1 gap-2 sm:grid-cols-[1fr_5rem_5.5rem_7rem]">
                             <input name="items[{{ $i }}][name]" value="{{ $l['name'] }}" class="campo py-2" placeholder="Nome do item" maxlength="120" aria-label="Nome">
+                            @if (!empty($l['code']))<input type="hidden" name="items[{{ $i }}][code]" value="{{ $l['code'] }}">@endif
                             <input name="items[{{ $i }}][quantity]" value="{{ $l['quantity'] }}" class="qtd campo py-2" inputmode="decimal" aria-label="Quantidade">
                             <select name="items[{{ $i }}][unit]" class="campo py-2" aria-label="Unidade">
                                 @foreach (\App\Models\Product::UNITS as $u => $r)<option value="{{ $u }}" @selected(($l['unit'] ?? 'un') === $u)>{{ $u }}</option>@endforeach
                             </select>
                             <input name="items[{{ $i }}][unit_price]" value="{{ $l['unit_price'] }}" class="preco campo py-2" inputmode="decimal" placeholder="Preço unit." aria-label="Preço unitário">
                             <div class="flex flex-wrap items-center gap-2 sm:col-span-4">
+                                @if (!empty($l['code']))<span class="w-full text-xs text-slate-500">Código de barras: {{ $l['code'] }}</span>@endif
                                 <label class="text-xs text-slate-500" for="destino-{{ $i }}">Na despensa:</label>
                                 <select id="destino-{{ $i }}" name="items[{{ $i }}][destino]" class="destino campo w-auto min-w-0 flex-1 py-1.5 text-sm">
                                     <option value="novo" @selected(($l['destino'] ?? '') === 'novo')>Criar produto novo</option>

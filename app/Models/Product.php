@@ -373,6 +373,26 @@ class Product extends Model
     }
 
     /**
+     * Código de barras de verdade (EAN-8, UPC-12, EAN-13 ou GTIN-14, com dígito verificador certo).
+     * Códigos internos da loja que vêm na nota (ex.: "2001") devolvem null.
+     */
+    public static function gtin(?string $codigo): ?string
+    {
+        $codigo = preg_replace('/\D/', '', (string) $codigo);
+        if (! in_array(strlen($codigo), [8, 12, 13, 14], true) || ltrim($codigo, '0') === '') {
+            return null;
+        }
+
+        $digitos = array_map('intval', str_split(substr($codigo, 0, -1)));
+        $soma = 0;
+        foreach (array_reverse($digitos) as $i => $d) {
+            $soma += $d * ($i % 2 === 0 ? 3 : 1);
+        }
+
+        return (10 - $soma % 10) % 10 === (int) substr($codigo, -1) ? $codigo : null;
+    }
+
+    /**
      * Quanto falta para voltar ao estoque mínimo (arredonda para cima em itens contáveis).
      */
     public function missingQuantity(): float

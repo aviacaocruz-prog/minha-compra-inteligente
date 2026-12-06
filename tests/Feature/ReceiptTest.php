@@ -223,4 +223,34 @@ class ReceiptTest extends TestCase
             ->assertRedirect('/compras/cupom')
             ->assertSessionHasErrors('texto');
     }
+
+    public function test_codigo_de_barras_da_nota_vai_para_o_produto(): void
+    {
+        $feijao = Product::factory()->create(['name' => 'Feijão', 'unit' => 'un', 'barcode' => null]);
+        session(['cupom_rascunho' => [
+            'source' => 'nfce', 'access_key' => null, 'store' => 'Mercado', 'cnpj' => null, 'date' => now()->toIso8601String(), 'total' => null,
+            'items' => [
+                ['name' => 'ARROZ TIPO 1 5KG', 'code' => '7896006716112', 'quantity' => 1, 'unit' => 'un', 'unit_price' => 24.9, 'total' => 24.9],
+                ['name' => 'BANANA KG', 'code' => '2001', 'quantity' => 1, 'unit' => 'kg', 'unit_price' => 5, 'total' => 5],
+            ],
+        ]]);
+
+        $this->get('/compras/cupom/revisar')->assertOk()
+            ->assertSee('Código de barras: 7896006716112')
+            ->assertDontSee('Código de barras: 2001');
+
+        $this->post('/compras/cupom/salvar', [
+            'store_name' => 'Mercado',
+            'purchased_at' => now()->toDateString(),
+            'items' => [
+                ['incluir' => '1', 'name' => 'ARROZ TIPO 1 5KG', 'code' => '7896006716112', 'quantity' => '1', 'unit' => 'un', 'unit_price' => '24,90', 'destino' => 'novo', 'local' => 'despensa'],
+                ['incluir' => '1', 'name' => 'BANANA KG', 'code' => '2001', 'quantity' => '1', 'unit' => 'kg', 'unit_price' => '5,00', 'destino' => 'novo', 'local' => 'geladeira'],
+                ['incluir' => '1', 'name' => 'FEIJAO', 'code' => '7891000100103', 'quantity' => '1', 'unit' => 'un', 'unit_price' => '8,00', 'destino' => (string) $feijao->id],
+            ],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame('7896006716112', Product::where('name', 'Arroz Tipo 1 5Kg')->value('barcode'));
+        $this->assertNull(Product::where('name', 'Banana Kg')->value('barcode'));
+        $this->assertSame('7891000100103', $feijao->fresh()->barcode);
+    }
 }
