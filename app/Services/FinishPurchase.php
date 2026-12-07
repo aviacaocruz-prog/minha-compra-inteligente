@@ -75,13 +75,19 @@ class FinishPurchase
             $pendente = null;
 
             if ($pendentes->isNotEmpty()) {
-                $pendente = ShoppingList::create([
-                    'name' => 'Pendências de '.$list->name,
-                    'created_by' => $userId,
-                    'status' => ShoppingList::OPEN,
-                ]);
+                // Uma lista só: o que não foi comprado continua na lista da família.
+                $pendente = ShoppingList::active()->ofKind($list->kind)->whereKeyNot($list->id)->latest('id')->first()
+                    ?? ShoppingList::create([
+                        'name' => ShoppingList::KINDS[$list->kind] ?? ShoppingList::DEFAULT_NAME,
+                        'kind' => $list->kind,
+                        'created_by' => $userId,
+                        'status' => ShoppingList::OPEN,
+                    ]);
 
                 foreach ($pendentes as $item) {
+                    if ($pendente->findSameItem($item->name, $item->product)) {
+                        continue;
+                    }
                     $pendente->items()->create([
                         'product_id' => $item->product_id,
                         'name' => $item->name,

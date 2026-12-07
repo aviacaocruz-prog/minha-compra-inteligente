@@ -8,6 +8,7 @@ use App\Models\ShoppingList;
 use App\Models\ShoppingListItem;
 use App\Models\Store;
 use App\Services\FinishPurchase;
+use App\Services\PriceStats;
 use App\Services\SmartList;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +21,7 @@ class ShoppingListController extends Controller
     public function index(Request $request, SmartList $smart): View
     {
         $family = $request->user()->activeFamily();
+        $smart->sync();
 
         return view('shopping.index', [
             'ativas' => ShoppingList::active()->withCount('items')->with('items.product')->latest('updated_at')->get(),
@@ -33,10 +35,20 @@ class ShoppingListController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate(['name' => ['nullable', 'string', 'max:80']]);
+        $data = $request->validate([
+            'name' => ['nullable', 'string', 'max:80'],
+            'kind' => ['nullable', 'in:'.implode(',', array_keys(ShoppingList::KINDS))],
+        ]);
+        $tipo = $data['kind'] ?? 'mercado';
+
+        // Uma lista de cada tipo: se já existe, abre ela.
+        if ($existente = ShoppingList::active()->ofKind($tipo)->latest('id')->first()) {
+            return redirect()->route('compras.listas.show', $existente);
+        }
 
         $list = ShoppingList::create([
-            'name' => $data['name'] ?: 'Lista de '.now()->format('d/m'),
+            'name' => $data['name'] ?: ShoppingList::KINDS[$tipo],
+            'kind' => $tipo,
             'created_by' => $request->user()->id,
         ]);
 
@@ -45,18 +57,30 @@ class ShoppingListController extends Controller
 
     public function generate(Request $request, SmartList $smart): RedirectResponse
     {
-        $destino = $request->filled('list_id')
-            ? ShoppingList::active()->findOrFail($request->integer('list_id'))
-            : null;
+        // Sem lista escolhida: cada produto vai para a sua lista (mercado ou sacolão).
+        if (! $request->filled('list_id')) {
+            $quantos = $smart->sync();
+            $list = ShoppingList::active()->ofKind('mercado')->latest('id')->first()
+                ?? ShoppingList::active()->latest('id')->first();
+
+            if (! $list) {
+                return back()->with('status', 'Nada a sugerir: nenhum produto acabou.');
+            }
+
+            return redirect()->route('compras.listas.show', $list)
+                ->with('status', $quantos === 0 ? 'A lista já tem tudo que acabou.' : ($quantos === 1 ? '1 item adicionado pelo estoque.' : "{$quantos} itens adicionados pelo estoque."));
+        }
+
+        $destino = ShoppingList::active()->findOrFail($request->integer('list_id'));
 
         [$list, $quantos] = $smart->generate($destino, $request->user()->id);
 
         if ($quantos === 0) {
-            if (! $destino) {
+            if (! $destino && $list->items()->doesntExist()) {
                 $list->delete();
             }
 
-            return back()->with('status', 'Nada a sugerir: nenhum produto abaixo do mínimo que já não esteja em uma lista.');
+            return back()->with('status', 'Nada a sugerir: nenhum produto acabou.que já não esteja em uma lista.');
         }
 
         return redirect()->route('compras.listas.show', $list)
@@ -69,10 +93,14 @@ class ShoppingListController extends Controller
             return redirect()->route('compras.listas.modo', $list);
         }
 
+        if ($list->isActive()) {
+            $smart->sync();
+        }
         $list->load('items.product', 'purchase.store');
 
         return view('shopping.show', [
             'list' => $list,
+            'precos' => $this->priceSummary($list),
             'estimativa' => $list->estimate(),
             'produtos' => Product::orderBy('name')->get(['id', 'name', 'unit', 'quantity', 'last_price']),
             'sugestoes' => $list->isActive() ? $smart->suggestions() : collect(),
@@ -129,8 +157,8 @@ class ShoppingListController extends Controller
             $avisos[] = "Atenção: {$item->name} também está na lista \"{$outra->name}\".";
         }
 
-        if ($produto && (float) $produto->quantity > 0 && ! $produto->isLow()) {
-            $avisos[] = 'Você ainda tem '.qtd($produto->quantity)." {$produto->unit} de {$produto->name} em casa.";
+        if ($produto && $produto->groupQuantity() > 0 && ! $produto->isLow()) {
+            $avisos[] = 'Você ainda tem '.qtd($produto->groupQuantity())." {$produto->unit} de {$produto->name} em casa.";
         }
 
         return back()->with('status', $avisos ? implode(' ', $avisos) : "{$item->name} adicionado.");
@@ -196,11 +224,12 @@ class ShoppingListController extends Controller
         return back()->with('status', "{$item->name} removido da lista.");
     }
 
-    public function shoppingMode(Request $request, ShoppingList $list): View|RedirectResponse
+    public function shoppingMode(Request $request, ShoppingList $list, SmartList $smart): View|RedirectResponse
     {
         if (! $list->isActive()) {
             return redirect()->route('compras.listas.show', $list);
         }
+        $smart->sync();
 
         if ($list->status !== ShoppingList::SHOPPING) {
             $list->update(['status' => ShoppingList::SHOPPING, 'started_at' => now()]);
@@ -212,9 +241,42 @@ class ShoppingListController extends Controller
 
         return view('shopping.mode', [
             'list' => $list,
+            'precos' => $this->priceSummary($list),
             'stores' => Store::orderBy('name')->get(),
             'restanteMes' => $family->monthly_budget !== null ? (float) $family->monthly_budget - $gastoMes : null,
         ]);
+    }
+
+    /**
+     * Modo compras: lê o código de barras no mercado. Se o produto já é cadastrado,
+     * traz o item da lista (ou acrescenta) para o usuário digitar o preço de hoje.
+     */
+    public function scan(Request $request, ShoppingList $list): RedirectResponse
+    {
+        abort_unless($list->isActive(), 422);
+
+        $codigo = preg_replace('/\D/', '', (string) $request->input('codigo'));
+        $modo = route('compras.listas.modo', $list);
+
+        if (strlen($codigo) < 6 || strlen($codigo) > 14) {
+            return redirect($modo)->with('erro_codigo', 'Código de barras inválido. Tente ler de novo.');
+        }
+
+        $produto = Product::where('barcode', $codigo)->first();
+        if (! $produto) {
+            return redirect($modo)->with('erro_codigo', "Nenhum produto cadastrado com o código {$codigo}.")
+                ->with('codigo_novo', $codigo);
+        }
+
+        $item = $list->findSameItem($produto->name, $produto)
+            ?? $list->items()->whereIn('product_id', $produto->siblings()->pluck('id'))->first();
+
+        $novo = $item === null;
+        $item ??= $list->addItem($produto->name, 1, $produto->unit, $produto);
+
+        return redirect($modo.'#item-'.$item->id)
+            ->with('destaque', $item->id)
+            ->with('status', $novo ? "{$produto->name} adicionado à lista. Digite o preço de hoje." : "{$produto->name} encontrado na lista. Digite o preço de hoje.");
     }
 
     public function pause(ShoppingList $list): RedirectResponse
@@ -254,5 +316,29 @@ class ShoppingListController extends Controller
         }
 
         return redirect()->route('compras.compras.show', $resultado['purchase'])->with('status', $mensagem);
+    }
+
+    /**
+     * Para cada produto da lista: o menor preço já pago e onde (vem das notas e compras
+     * registradas). Ajuda a decidir em qual sacolão ou mercado comprar.
+     *
+     * @return array<int, array{min: float, min_store: ?string, min_date: mixed, last: float, last_store: ?string, stores: int}>
+     */
+    private function priceSummary(ShoppingList $list): array
+    {
+        $stats = app(PriceStats::class);
+        $produtos = $list->items->pluck('product')->filter()->keyBy('id');
+        $historico = $stats->history($produtos->keys());
+
+        $resumo = [];
+        foreach ($historico as $id => $itens) {
+            $r = $stats->summarize($produtos[$id], $itens);
+            $resumo[$id] = [
+                'min' => $r['min'], 'min_store' => $r['min_store'], 'min_date' => $r['min_date'],
+                'last' => $r['last'], 'last_store' => $r['last_store'], 'stores' => $r['stores']->count(),
+            ];
+        }
+
+        return $resumo;
     }
 }

@@ -69,3 +69,16 @@ document.addEventListener('submit', (evento) => {
         botao.textContent = form.dataset.enviando;
     }
 });
+import './fotos';
+
+// Leitor de código de barras USB (age como teclado e aperta Enter no fim):
+// nos campos marcados, o Enter só pula para o próximo campo em vez de salvar.
+document.addEventListener('keydown', (evento) => {
+    const campo = evento.target;
+    if (evento.key !== 'Enter' || !campo.matches?.('[data-leitor-usb]')) return;
+    evento.preventDefault();
+    const campos = [...(campo.form?.elements || [])].filter(
+        (el) => !el.disabled && el.type !== 'hidden' && el.offsetParent !== null && ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName),
+    );
+    campos[campos.indexOf(campo) + 1]?.focus();
+});

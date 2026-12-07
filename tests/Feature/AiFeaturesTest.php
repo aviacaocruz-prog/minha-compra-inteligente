@@ -12,6 +12,7 @@ use App\Services\Ai\Assistant;
 use App\Services\Ai\Schemas;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use RuntimeException;
 use Tests\Fakes\FakeAssistant;
 use Tests\TestCase;
@@ -153,6 +154,8 @@ class AiFeaturesTest extends TestCase
 
     public function test_encarte_importado_vira_ofertas_e_avisa_as_vantajosas(): void
     {
+        // As datas do encarte são fixas: o teste roda "no dia" em que ele vale.
+        $this->travelTo(Carbon::parse('2026-11-28 10:00'));
         $arroz = Product::factory()->create(['name' => 'Arroz Tipo 1', 'unit' => 'pct']);
         $this->registrarCompra($arroz, 28.90, 'Mercado A');
         $this->registrarCompra($arroz, 26.90, 'Mercado B');
@@ -230,7 +233,8 @@ class AiFeaturesTest extends TestCase
 
         $this->get('/despensa/receitas/'.$receita->id)->assertOk()->assertSee('Pôr 1 item na lista');
         $this->post('/despensa/receitas/'.$receita->id.'/lista')->assertSessionHas('status');
-        $this->assertSame(['Cebola'], ShoppingList::sole()->items()->pluck('name')->all());
+        // Frango está no mínimo (não abaixo), então não entra sozinho; a receita só acrescenta o que falta.
+        $this->assertEqualsCanonicalizing(['Cebola'], ShoppingList::sole()->items()->pluck('name')->all());
     }
 
     public function test_receita_manual_reconhece_ingredientes_da_despensa(): void

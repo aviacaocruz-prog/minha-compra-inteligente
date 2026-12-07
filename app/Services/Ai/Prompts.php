@@ -23,6 +23,28 @@ final class Prompts
         TXT;
     }
 
+    /** Texto da página de consulta da NFC-e de um estado com layout que o app ainda não conhece. */
+    public static function receiptPage(string $texto): string
+    {
+        return <<<TXT
+        Abaixo está o texto da página pública de consulta de uma NFC-e (cupom fiscal eletrônico) brasileira.
+        Transcreva os dados para o JSON pedido.
+
+        Regras:
+        - Copie somente o que está no texto. Nunca estime nem invente valores.
+        - Cada produto comprado é um item; ignore descontos, tributos, forma de pagamento e troco.
+        - Valores em reais com ponto decimal (12,90 vira 12.9). Quantidades como 0.8500 ou 0,850 são 0.85.
+        - Itens vendidos por peso (KG) usam a unidade kg e a quantidade pesada.
+        - Se o preço unitário não aparecer, use o total do item dividido pela quantidade.
+        - Se o texto não for de uma NFC-e com itens, responda legivel=false e items vazio.
+
+        Texto da página:
+        ---
+        {$texto}
+        ---
+        TXT;
+    }
+
     public static function flyer(string $hoje): string
     {
         return <<<TXT

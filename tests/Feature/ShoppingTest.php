@@ -26,8 +26,9 @@ class ShoppingTest extends TestCase
 
     public function test_lista_inteligente_usa_estoque_minimo_sem_duplicar(): void
     {
-        $leite = Product::factory()->create(['name' => 'Leite', 'quantity' => 1, 'min_quantity' => 4]);
-        $arroz = Product::factory()->create(['name' => 'Arroz', 'unit' => 'kg', 'quantity' => 0.5, 'min_quantity' => 1]);
+        $leite = Product::factory()->create(['name' => 'Leite', 'quantity' => 0, 'min_quantity' => 3]);
+        $arroz = Product::factory()->create(['name' => 'Arroz', 'unit' => 'kg', 'quantity' => 0, 'min_quantity' => 0.5]);
+        Product::factory()->create(['name' => 'Feijão', 'quantity' => 1, 'min_quantity' => 4]);
         Product::factory()->create(['name' => 'Sal', 'quantity' => 3, 'min_quantity' => 1]);
 
         $this->post('/compras/listas/gerar')->assertRedirect();
@@ -38,7 +39,7 @@ class ShoppingTest extends TestCase
         $this->assertSame('0.500', $lista->items->firstWhere('product_id', $arroz->id)->quantity);
 
         // Gerar de novo não cria outra lista com os mesmos itens.
-        $this->post('/compras/listas/gerar')->assertSessionHas('status', fn ($m) => str_contains($m, 'Nada a sugerir'));
+        $this->post('/compras/listas/gerar')->assertSessionHas('status', fn ($m) => str_contains($m, 'já tem tudo'));
         $this->assertSame(1, ShoppingList::count());
     }
 
@@ -83,7 +84,7 @@ class ShoppingTest extends TestCase
         $lista->addItem('Banana', 1);
 
         $this->post("/compras/listas/{$lista->id}/finalizar", ['store_name' => 'Assaí', 'store_type' => 'atacarejo'])
-            ->assertRedirect()->assertSessionHas('status', fn ($m) => str_contains($m, 'R$ 41,50') && str_contains($m, 'Pendências'));
+            ->assertRedirect()->assertSessionHas('status', fn ($m) => str_contains($m, 'R$ 41,50') && str_contains($m, 'Lista de compras'));
 
         $compra = Purchase::first();
         $this->assertSame('41.50', $compra->total);
@@ -162,5 +163,31 @@ class ShoppingTest extends TestCase
         $this->get('/compras/estabelecimentos')->assertOk();
         $this->post('/compras/estabelecimentos', ['name' => 'Sacolão', 'type' => 'sacolao'])->assertSessionHas('status');
         $this->post('/compras/estabelecimentos', ['name' => 'sacolão', 'type' => 'sacolao'])->assertSessionHasErrors('name');
+    }
+
+    public function test_modo_compras_acha_produto_pelo_codigo_de_barras(): void
+    {
+        $molho = Product::factory()->create(['name' => 'Molho de tomate', 'barcode' => '7896036090244', 'unit' => 'un', 'quantity' => 5, 'min_quantity' => 0, 'last_price' => 3.49]);
+        $lista = ShoppingList::create(['name' => 'Mercado', 'status' => ShoppingList::SHOPPING]);
+        $jaNaLista = $lista->addItem('Molho de tomate', 2, 'un', $molho);
+
+        // Já está na lista: não duplica, destaca o item.
+        $this->post("/compras/listas/{$lista->id}/codigo", ['codigo' => '7896036090244'])
+            ->assertRedirect(route('compras.listas.modo', $lista).'#item-'.$jaNaLista->id)
+            ->assertSessionHas('destaque', $jaNaLista->id);
+        $this->assertSame(1, $lista->items()->count());
+
+        // Não está: entra com quantidade 1 e mostra o último preço pago.
+        $jaNaLista->delete();
+        $this->post("/compras/listas/{$lista->id}/codigo", ['codigo' => '7896036090244'])->assertSessionHas('destaque');
+        $item = $lista->items()->sole();
+        $this->assertSame($molho->id, $item->product_id);
+        $this->assertEquals(1, (float) $item->quantity);
+        $this->get(route('compras.listas.modo', $lista))->assertSee('Última vez: R$ 3,49')->assertSee('data-destaque', false);
+
+        // Código desconhecido: avisa e oferece cadastrar.
+        $this->post("/compras/listas/{$lista->id}/codigo", ['codigo' => '7890000000000'])
+            ->assertSessionHas('erro_codigo', fn ($m) => str_contains($m, '7890000000000'));
+        $this->get(route('compras.listas.modo', $lista))->assertSee('Cadastrar produto');
     }
 }

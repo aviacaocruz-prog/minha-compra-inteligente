@@ -10,3 +10,6 @@ Artisan::command('inspire', function () {
 
 // Avisos diários de vencimento e estoque baixo (requer o cron do "schedule:run" na hospedagem).
 Schedule::command('avisos:diarios')->dailyAt('08:00')->timezone('America/Sao_Paulo');
+
+// Reduz fotos antigas que ficaram pesadas (as novas já são reduzidas ao enviar).
+Schedule::command('fotos:reduzir')->dailyAt('03:30')->timezone('America/Sao_Paulo');

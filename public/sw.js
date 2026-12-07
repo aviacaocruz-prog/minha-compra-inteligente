@@ -4,7 +4,7 @@
  * - Páginas: sempre da rede (dados da família mudam o tempo todo); sem conexão, mostra /offline.
  * Ao mudar este arquivo, aumente a VERSAO para limpar caches antigos.
  */
-const VERSAO = 'mci-v1';
+const VERSAO = 'mci-v2';
 const OFFLINE = '/offline';
 const PRECACHE = [OFFLINE, '/icons/icon.svg', '/icons/icon-192.png', '/manifest.webmanifest'];
 

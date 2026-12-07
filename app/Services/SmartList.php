@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\ShoppingList;
+use App\Models\ShoppingListItem;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Monta a lista inteligente a partir do estoque da família.
@@ -19,12 +21,14 @@ class SmartList
     {
         $emListas = $this->productsInActiveLists();
 
-        $baixo = Product::lowStock()->orderBy('name')->get()
-            ->reject(fn (Product $p) => $emListas->contains($p->id))
+        // Marcas diferentes do mesmo produto viram uma sugestão só.
+        $baixo = Product::toBuy()->orderBy('name')->get()
+            ->unique(fn (Product $p) => $p->groupKey())
+            ->reject(fn (Product $p) => $p->siblings()->contains(fn ($s) => $emListas->contains($s->id)))
             ->map(fn (Product $p) => [
                 'product' => $p,
                 'quantity' => $p->missingQuantity(),
-                'reason' => (float) $p->quantity <= 0 ? 'Acabou' : 'Abaixo do mínimo ('.qtd($p->quantity).' de '.qtd($p->min_quantity).' '.$p->unit.')',
+                'reason' => 'Acabou',
             ]);
 
         $vencidos = Product::whereNotNull('expires_at')
@@ -51,7 +55,7 @@ class SmartList
         $sugestoes = $this->suggestions();
 
         $list ??= ShoppingList::create([
-            'name' => 'Lista de '.now()->format('d/m'),
+            'name' => ShoppingList::DEFAULT_NAME,
             'created_by' => $userId,
             'status' => ShoppingList::OPEN,
         ]);
@@ -75,5 +79,115 @@ class SmartList
             ->filter()
             ->unique()
             ->values();
+    }
+
+    /**
+     * Coloca o produto na lista de compras assim que o produto acaba (0 em casa).
+     * Não repete se ele já está em alguma lista aberta. Usa a lista aberta mais recente
+     * (nunca a que está em compra no mercado) ou cria uma nova.
+     */
+    public function addIfLow(Product $product): bool
+    {
+        if (! $product->needsBuying() || ! $product->family_id) {
+            return false;
+        }
+
+        $listas = ShoppingList::withoutGlobalScope('family')->where('family_id', $product->family_id);
+
+        $ids = $product->siblings()->pluck('id');
+        $jaEsta = (clone $listas)->active()
+            ->whereHas('items', fn ($q) => $q->whereIn('product_id', $ids))
+            ->exists();
+        if ($jaEsta) {
+            // Mantém a quantidade em dia com o que falta (só em lista aberta e item ainda não comprado).
+            $falta = $product->missingQuantity();
+            ShoppingListItem::whereIn('product_id', $ids)->where('checked', false)
+                ->whereHas('shoppingList', fn ($q) => $q->withoutGlobalScope('family')->where('family_id', $product->family_id)->whereIn('status', [ShoppingList::OPEN, ShoppingList::SHOPPING]))
+                ->where('quantity', '!=', $falta)
+                ->update(['quantity' => $falta]);
+
+            return false;
+        }
+
+        // Uma lista de cada tipo (mercado ou sacolão): a aberta mais recente; se não houver,
+        // a que está em compra; senão, uma nova.
+        $tipo = ShoppingList::kindFor($product);
+        $doTipo = (clone $listas)->ofKind($tipo);
+        $lista = (clone $doTipo)->where('status', ShoppingList::OPEN)->latest('id')->first()
+            ?? (clone $doTipo)->where('status', ShoppingList::SHOPPING)->latest('id')->first()
+            ?? ShoppingList::create([
+                'family_id' => $product->family_id,
+                'name' => ShoppingList::KINDS[$tipo],
+                'kind' => $tipo,
+                'created_by' => Auth::id(),
+                'status' => ShoppingList::OPEN,
+            ]);
+
+        $lista->addItem($product->name, $product->missingQuantity(), $product->unit, $product);
+
+        return true;
+    }
+
+    /**
+     * Quando o produto volta a ter em casa, tira da lista os itens dele
+     * que ainda não foram comprados (só em listas abertas, nunca na que está em compra).
+     */
+    public function removeIfRestocked(Product $product): int
+    {
+        if ($product->needsBuying() || ! $product->family_id) {
+            return 0;
+        }
+
+        $removidos = 0;
+        $ids = $product->siblings()->pluck('id');
+        $listas = ShoppingList::withoutGlobalScope('family')
+            ->where('family_id', $product->family_id)
+            ->where('status', ShoppingList::OPEN)
+            ->whereHas('items', fn ($q) => $q->whereIn('product_id', $ids)->where('checked', false))
+            ->get();
+
+        foreach ($listas as $lista) {
+            $removidos += $lista->items()->whereIn('product_id', $ids)->where('checked', false)->delete();
+            if (! $lista->items()->exists()) {
+                $lista->delete();
+            }
+        }
+
+        return $removidos;
+    }
+
+    /**
+     * Garante que tudo que acabou esteja na lista da família,
+     * mesmo o que já estava baixo antes. Chamado ao abrir as telas de compras e o painel.
+     */
+    public function sync(): int
+    {
+        $entraram = 0;
+        foreach (Product::toBuy()->orderBy('name')->get()->unique(fn (Product $p) => $p->groupKey()) as $produto) {
+            $entraram += (int) $this->addIfLow($produto);
+        }
+
+        return $entraram;
+    }
+
+    /** Tira o produto (ainda não comprado) das listas do outro tipo e põe na certa, se estiver no mínimo. */
+    public function moveToRightList(Product $product): void
+    {
+        $tipo = ShoppingList::kindFor($product);
+        $ids = $product->siblings()->pluck('id');
+
+        ShoppingList::withoutGlobalScope('family')
+            ->where('family_id', $product->family_id)
+            ->active()
+            ->where('kind', '!=', $tipo)
+            ->get()
+            ->each(function (ShoppingList $lista) use ($ids) {
+                $lista->items()->whereIn('product_id', $ids)->where('checked', false)->delete();
+                if ($lista->status === ShoppingList::OPEN && ! $lista->items()->exists()) {
+                    $lista->delete();
+                }
+            });
+
+        $this->addIfLow($product);
     }
 }
