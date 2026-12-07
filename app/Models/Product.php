@@ -80,10 +80,10 @@ class Product extends Model
                 return;
             }
 
-            if ($product->isLow()) {
+            if ($product->needsBuying()) {
                 app(SmartList::class)->addIfLow($product);
-            } elseif ($product->estavaBaixo()) {
-                // Saiu do mínimo (comprou ou corrigiu o estoque): não precisa mais comprar.
+            } elseif ($product->estavaZerado()) {
+                // Voltou a ter em casa (comprou ou corrigiu o estoque): não precisa mais comprar.
                 app(SmartList::class)->removeIfRestocked($product);
             }
         });
@@ -120,6 +120,17 @@ class Product extends Model
      * Produtos acabando. O mesmo produto de marcas diferentes (mesmo nome e unidade)
      * conta junto: 2 molhos de uma marca + 1 de outra = 3 em casa.
      */
+    public function scopeToBuy(Builder $query): Builder
+    {
+        $ids = static::query()->get(['id', 'family_id', 'name', 'unit', 'quantity', 'min_quantity'])
+            ->groupBy(fn (Product $p) => $p->family_id.'|'.$p->groupKey())
+            ->filter(fn ($grupo) => (float) $grupo->max(fn ($p) => (float) $p->min_quantity) > 0
+                && $grupo->sum(fn ($p) => (float) $p->quantity) <= 0)
+            ->flatten()->pluck('id');
+
+        return $query->whereIn($query->qualifyColumn('id'), $ids->all());
+    }
+
     public function scopeLowStock(Builder $query): Builder
     {
         $ids = static::query()->get(['id', 'family_id', 'name', 'unit', 'quantity', 'min_quantity'])
@@ -289,6 +300,25 @@ class Product extends Model
             ->first(fn ($c) => ShoppingList::normalize($c) === $chave);
 
         return $existente ?? self::tidyCategory($informada);
+    }
+
+    /**
+     * Vai para a lista de compras: acabou (0 em casa, somando as marcas) e tem estoque mínimo.
+     * Sem mínimo cadastrado o produto nunca entra sozinho.
+     */
+    public function needsBuying(): bool
+    {
+        return $this->groupMin() > 0 && $this->groupQuantity() <= 0;
+    }
+
+    /** Se, antes da última alteração salva, o produto estava zerado (e com mínimo). */
+    public function estavaZerado(): bool
+    {
+        $outros = $this->siblings()->reject(fn ($p) => $p->id === $this->id);
+        $min = max((float) $this->getOriginal('min_quantity'), (float) $outros->max(fn ($p) => (float) $p->min_quantity));
+        $qtd = (float) $this->getOriginal('quantity') + (float) $outros->sum(fn ($p) => (float) $p->quantity);
+
+        return $min > 0 && $qtd <= 0;
     }
 
     /** Se, antes da última alteração salva, o estoque estava abaixo do mínimo. */

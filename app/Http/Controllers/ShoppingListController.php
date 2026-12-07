@@ -64,11 +64,11 @@ class ShoppingListController extends Controller
                 ?? ShoppingList::active()->latest('id')->first();
 
             if (! $list) {
-                return back()->with('status', 'Nada a sugerir: nenhum produto abaixo do mínimo.');
+                return back()->with('status', 'Nada a sugerir: nenhum produto acabou.');
             }
 
             return redirect()->route('compras.listas.show', $list)
-                ->with('status', $quantos === 0 ? 'A lista já tem tudo que está abaixo do mínimo.' : ($quantos === 1 ? '1 item adicionado pelo estoque.' : "{$quantos} itens adicionados pelo estoque."));
+                ->with('status', $quantos === 0 ? 'A lista já tem tudo que acabou.' : ($quantos === 1 ? '1 item adicionado pelo estoque.' : "{$quantos} itens adicionados pelo estoque."));
         }
 
         $destino = ShoppingList::active()->findOrFail($request->integer('list_id'));
@@ -80,7 +80,7 @@ class ShoppingListController extends Controller
                 $list->delete();
             }
 
-            return back()->with('status', 'Nada a sugerir: nenhum produto abaixo do mínimo que já não esteja em uma lista.');
+            return back()->with('status', 'Nada a sugerir: nenhum produto acabou.que já não esteja em uma lista.');
         }
 
         return redirect()->route('compras.listas.show', $list)

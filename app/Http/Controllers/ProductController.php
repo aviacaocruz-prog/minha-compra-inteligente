@@ -167,8 +167,8 @@ class ProductController extends Controller
             ? "Consumo registrado: {$product->name} agora tem ".qtd($product->quantity)." {$product->unit}."
             : "Reposição registrada: {$product->name} agora tem ".qtd($product->quantity)." {$product->unit}.";
 
-        if ($data['tipo'] === 'consumo' && $product->isLow()) {
-            $mensagem .= ' Ficou abaixo do mínimo e já está na lista de compras.';
+        if ($data['tipo'] === 'consumo' && $product->needsBuying()) {
+            $mensagem .= ' Acabou e já está na lista de compras.';
         }
 
         return back()->with('status', $mensagem);

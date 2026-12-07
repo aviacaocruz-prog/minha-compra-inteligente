@@ -22,7 +22,7 @@ class SacolaoTest extends TestCase
 
     public function test_hortifruti_vai_para_a_lista_do_sacolao_separada(): void
     {
-        $tomate = Product::factory()->create(['name' => 'Tomate', 'location' => 'geladeira', 'buy_at' => 'sacolao', 'unit' => 'kg', 'quantity' => 0.2, 'min_quantity' => 1]);
+        $tomate = Product::factory()->create(['name' => 'Tomate', 'location' => 'geladeira', 'buy_at' => 'sacolao', 'unit' => 'kg', 'quantity' => 0, 'min_quantity' => 1]);
         $arroz = Product::factory()->create(['name' => 'Arroz', 'location' => 'despensa', 'unit' => 'pct', 'quantity' => 0, 'min_quantity' => 1]);
 
         $sacolao = ShoppingList::ofKind('sacolao')->sole();

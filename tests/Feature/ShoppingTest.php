@@ -26,8 +26,9 @@ class ShoppingTest extends TestCase
 
     public function test_lista_inteligente_usa_estoque_minimo_sem_duplicar(): void
     {
-        $leite = Product::factory()->create(['name' => 'Leite', 'quantity' => 1, 'min_quantity' => 4]);
-        $arroz = Product::factory()->create(['name' => 'Arroz', 'unit' => 'kg', 'quantity' => 0.5, 'min_quantity' => 1]);
+        $leite = Product::factory()->create(['name' => 'Leite', 'quantity' => 0, 'min_quantity' => 3]);
+        $arroz = Product::factory()->create(['name' => 'Arroz', 'unit' => 'kg', 'quantity' => 0, 'min_quantity' => 0.5]);
+        Product::factory()->create(['name' => 'Feijão', 'quantity' => 1, 'min_quantity' => 4]);
         Product::factory()->create(['name' => 'Sal', 'quantity' => 3, 'min_quantity' => 1]);
 
         $this->post('/compras/listas/gerar')->assertRedirect();

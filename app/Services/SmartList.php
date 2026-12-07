@@ -22,13 +22,13 @@ class SmartList
         $emListas = $this->productsInActiveLists();
 
         // Marcas diferentes do mesmo produto viram uma sugestão só.
-        $baixo = Product::lowStock()->orderBy('name')->get()
+        $baixo = Product::toBuy()->orderBy('name')->get()
             ->unique(fn (Product $p) => $p->groupKey())
             ->reject(fn (Product $p) => $p->siblings()->contains(fn ($s) => $emListas->contains($s->id)))
             ->map(fn (Product $p) => [
                 'product' => $p,
                 'quantity' => $p->missingQuantity(),
-                'reason' => $p->groupQuantity() <= 0 ? 'Acabou' : 'Abaixo do mínimo ('.qtd($p->groupQuantity()).' de '.qtd($p->groupMin()).' '.$p->unit.')',
+                'reason' => 'Acabou',
             ]);
 
         $vencidos = Product::whereNotNull('expires_at')
@@ -82,13 +82,13 @@ class SmartList
     }
 
     /**
-     * Coloca o produto na lista de compras assim que o estoque fica abaixo do mínimo.
+     * Coloca o produto na lista de compras assim que o produto acaba (0 em casa).
      * Não repete se ele já está em alguma lista aberta. Usa a lista aberta mais recente
      * (nunca a que está em compra no mercado) ou cria uma nova.
      */
     public function addIfLow(Product $product): bool
     {
-        if (! $product->isLow() || ! $product->family_id) {
+        if (! $product->needsBuying() || ! $product->family_id) {
             return false;
         }
 
@@ -129,12 +129,12 @@ class SmartList
     }
 
     /**
-     * Quando o produto volta ao mínimo ou acima, tira da lista os itens dele
+     * Quando o produto volta a ter em casa, tira da lista os itens dele
      * que ainda não foram comprados (só em listas abertas, nunca na que está em compra).
      */
     public function removeIfRestocked(Product $product): int
     {
-        if ($product->isLow() || ! $product->family_id) {
+        if ($product->needsBuying() || ! $product->family_id) {
             return 0;
         }
 
@@ -157,13 +157,13 @@ class SmartList
     }
 
     /**
-     * Garante que tudo que está abaixo do mínimo esteja na lista da família,
+     * Garante que tudo que acabou esteja na lista da família,
      * mesmo o que já estava baixo antes. Chamado ao abrir as telas de compras e o painel.
      */
     public function sync(): int
     {
         $entraram = 0;
-        foreach (Product::lowStock()->orderBy('name')->get()->unique(fn (Product $p) => $p->groupKey()) as $produto) {
+        foreach (Product::toBuy()->orderBy('name')->get()->unique(fn (Product $p) => $p->groupKey()) as $produto) {
             $entraram += (int) $this->addIfLow($produto);
         }
 

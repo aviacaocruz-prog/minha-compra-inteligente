@@ -28,11 +28,11 @@ class AutoShoppingListTest extends TestCase
         $leite = Product::factory()->create(['name' => 'Leite', 'unit' => 'un', 'quantity' => 3, 'min_quantity' => 2]);
         $this->assertSame(0, ShoppingList::count());
 
-        // Consumo pelo app: 3 -> 2 (igual ao mínimo): ainda não entra na lista.
-        $this->post("/despensa/produtos/{$leite->id}/movimentar", ['tipo' => 'consumo', 'quantidade' => '1'])->assertRedirect();
+        // Consumo pelo app: 3 -> 1 (abaixo do mínimo, mas ainda tem): não entra na lista.
+        $this->post("/despensa/produtos/{$leite->id}/movimentar", ['tipo' => 'consumo', 'quantidade' => '2'])->assertRedirect();
         $this->assertSame(0, ShoppingList::count());
 
-        // 2 -> 1 (abaixo do mínimo): entra.
+        // 1 -> 0 (acabou): entra, com o mínimo para comprar.
         $this->post("/despensa/produtos/{$leite->id}/movimentar", ['tipo' => 'consumo', 'quantidade' => '1'])
             ->assertRedirect()
             ->assertSessionHas('status', fn ($m) => str_contains($m, 'lista de compras'));
@@ -41,10 +41,10 @@ class AutoShoppingListTest extends TestCase
         $this->assertSame(ShoppingList::OPEN, $lista->status);
         $item = $lista->items()->sole();
         $this->assertSame($leite->id, $item->product_id);
-        $this->assertEquals(1, (float) $item->quantity);
+        $this->assertEquals(2, (float) $item->quantity);
         $this->get('/compras')->assertOk();
 
-        // Consumir mais não duplica o item.
+        // Consumir mais (continua 0) não duplica o item.
         $leite->refresh()->moveStock(-1, 'consumo');
         $this->assertSame(1, $lista->items()->count());
     }
@@ -83,27 +83,34 @@ class AutoShoppingListTest extends TestCase
 
     public function test_marcas_diferentes_do_mesmo_produto_somam_no_estoque(): void
     {
-        // 2 de uma marca + 1 de outra = 3 em casa; mínimo 5, faltam 2.
+        // 2 de uma marca + 1 de outra = 3 em casa: ainda tem, não entra na lista.
         $pomarola = Product::factory()->create(['name' => 'Molho de tomate', 'brand' => 'Pomarola', 'unit' => 'un', 'quantity' => 2, 'min_quantity' => 5]);
         $fugini = Product::factory()->create(['name' => 'molho de Tomate', 'brand' => 'Fugini', 'unit' => 'un', 'quantity' => 1, 'min_quantity' => 0]);
 
         $this->assertEquals(3, $pomarola->groupQuantity());
         $this->assertTrue($fugini->isLow());
+        $this->assertFalse($fugini->needsBuying());
+        $this->assertSame(0, ShoppingList::count());
 
+        // Acabou uma marca, mas a outra ainda tem: continua fora.
+        $pomarola->refresh()->moveStock(-2, 'consumo');
+        $this->assertSame(0, ShoppingList::count());
+
+        // Acabaram as duas: entra uma vez só, com o mínimo (5).
+        $fugini->refresh()->moveStock(-1, 'consumo');
         $lista = ShoppingList::sole();
         $item = $lista->items()->sole();
-        $this->assertEquals(2, (float) $item->quantity);
-        $this->get('/compras/listas/'.$lista->id)->assertSee('tem 3 em casa');
+        $this->assertEquals(5, (float) $item->quantity);
 
         // Uma sugestão só, mesmo com duas marcas.
         $this->assertCount(0, app(SmartList::class)->suggestions());
         $item->delete();
         $this->assertCount(1, app(SmartList::class)->suggestions());
 
-        // Comprou mais 3 da outra marca: 6 em casa, acima do mínimo, nada a comprar.
-        $lista->addItem('Molho de tomate', 2, 'un', $pomarola);
-        $fugini->refresh()->moveStock(3, 'compra');
-        $this->assertFalse($pomarola->fresh()->isLow());
+        // Comprou 1 da outra marca: já tem em casa, sai da lista.
+        $lista->addItem('Molho de tomate', 5, 'un', $pomarola);
+        $fugini->refresh()->moveStock(1, 'compra');
+        $this->assertFalse($pomarola->fresh()->needsBuying());
         $this->assertNull(ShoppingList::find($lista->id));
     }
 
@@ -120,7 +127,8 @@ class AutoShoppingListTest extends TestCase
         $this->get('/compras')->assertOk()->assertSee('Lista de compras');
         $lista = ShoppingList::sole();
         $this->assertSame(ShoppingList::DEFAULT_NAME, $lista->name);
-        $this->assertEqualsCanonicalizing(['Arroz Branco', 'Gelatina em pó'], $lista->items()->pluck('name')->all());
+        // Gelatina tem 1 (abaixo do mínimo, mas não acabou) e Sal não tem mínimo: ficam fora.
+        $this->assertEqualsCanonicalizing(['Arroz Branco'], $lista->items()->pluck('name')->all());
 
         // "Criar lista" com uma já aberta só abre a existente; outro dia continua a mesma.
         $this->travel(3)->days();
